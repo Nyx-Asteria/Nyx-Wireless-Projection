@@ -67,6 +67,7 @@ static int mutex(void *p){(void)p;return 0;}
 static int protect_fail;
 static int protect(void *p,u32 n,int flags){(void)p;(void)n;(void)flags;return protect_fail;}
 static int mutex_fail(void *p){(void)p;return 1;}
+static int mutex_disarm(void *p){(void)p;__atomic_store_n(&configured,0,__ATOMIC_RELEASE);return 0;}
 static u32 fixture_fallback_calls;
 static u32 fallback_build(u32 h,u32 s,u32 a,u32 b,u32 cmd,void *table,u32 count,const char *name,Lookup lookup){
     (void)h;(void)s;(void)a;(void)b;(void)name;
@@ -368,6 +369,11 @@ int test_main(void){
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
     if(diag[8]!=unarmed+1 || diag[3]!=admitted)FAIL_CHECK();
     __atomic_store_n(&configured,1,__ATOMIC_RELEASE);
+    u32 disarmed=diag[11];
+    lock_mutex=mutex_disarm;
+    if(identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values)!=23
+       || diag[11]!=disarmed+1 || diag[3]!=admitted)FAIL_CHECK();
+    lock_mutex=mutex;__atomic_store_n(&configured,1,__ATOMIC_RELEASE);
     raw_builder=build;
     // Ambiguous capability tables must not arm the optional session handler.
     static StartHandler fixture_handlers[34];

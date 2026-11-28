@@ -65,6 +65,7 @@ final class SessionLogWriter {
         final long time, generation;
         final String text;
         final boolean important;
+        boolean syncAfter;
         SessionLogPolicy.Category category;
         AtomicLong drops;
         Event(int kind, long time, long generation, String text, boolean important) {
@@ -97,10 +98,17 @@ final class SessionLogWriter {
         recordAt(generation,level,category,safe,System.currentTimeMillis());
     }
     void recordAt(long generation, SessionLogPolicy.Level level, SessionLogPolicy.Category category, String safe,long at) {
+        recordAt(generation,level,category,safe,at,false);
+    }
+    void checkpoint(long generation,SessionLogPolicy.Level level,SessionLogPolicy.Category category,String safe) {
+        recordAt(generation,level,category,safe,System.currentTimeMillis(),true);
+    }
+    private void recordAt(long generation, SessionLogPolicy.Level level, SessionLogPolicy.Category category, String safe,long at,boolean checkpoint) {
         if (safe == null) return;
         Event e=new Event(0,at,generation,level+" "+category+" "+SessionLogPolicy.sanitize(safe),
             level==SessionLogPolicy.Level.ERROR || level==SessionLogPolicy.Level.WARN);
         e.category=category;
+        e.syncAfter=checkpoint;
         offer(e);
     }
     void finish(long generation, String reason, long suppressed) {
@@ -130,7 +138,7 @@ final class SessionLogWriter {
             admittedDrops=null;
             return;
         }
-        int reserve=e.important?1:128;
+        int reserve=e.important?1:e.syncAfter?16:128;
         if(queue.remainingCapacity()<=reserve){e.drops.incrementAndGet();return;}
         if(!queue.offer(e))e.drops.incrementAndGet();
     }
@@ -155,7 +163,10 @@ final class SessionLogWriter {
                             begin(e);
                         } else if(directory!=null && generation==e.generation) {
                             if(e.kind==2) complete(e.time,e.text);
-                            else append(e);
+                            else {
+                                append(e);
+                                if(e.syncAfter){sync();last=androidIndependentMonotonic();}
+                            }
                         }
                     } catch(IOException ex) {
                         failure=ex.toString(); abandon();
