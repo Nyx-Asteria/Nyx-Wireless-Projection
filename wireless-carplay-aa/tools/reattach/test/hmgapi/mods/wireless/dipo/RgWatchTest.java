@@ -338,6 +338,9 @@ public final class RgWatchTest {
         r.lost("ACTION_IAP2_CONNECTFAIL / LimitMaxResend");
         c.advance(2000);
         eq("re-attach #1 asked for", 1, rh.handovers);
+        RgWatch.ready(r, w, ID, false);
+        check("unscoped identification while waiting cannot complete re-attach", r.busy() && !w.linkReady());
+        eq("ambiguous identification retains ready timeout", 1, c.due.size());
         r.connected();
         c.advance(1500);
         RgWatch.ready(r, w, OK, true);
@@ -359,6 +362,8 @@ public final class RgWatchTest {
         r.lost("ACTION_IAP2_CONNECTFAIL / LimitMaxResend");
         c.advance(2000 + 8000 + 5000 + 1000);   // #2 at 2 s, not ready in 8 s, #3 5 s later, link not up yet
         eq("re-attaches #2 and #3", 3, rh.handovers);
+        RgWatch.ready(r, w, ID, false);
+        check("ambiguous identification on subsequent attempt is also rejected", r.busy() && !w.linkReady());
         eq("no ask and no re-ask while comp 5 isn't ready", "2/1", h.asks.size() + "/" + h.restarts.size());
         r.connected();
         RgWatch.ready(r, w, OK, true);
