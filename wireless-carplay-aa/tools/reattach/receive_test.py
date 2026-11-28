@@ -22,7 +22,32 @@ public class ReceiveTest {
     interface IIap2Service { void Iap2SvcTransportReadDone(byte[] b, int n); }
     static volatile boolean sCpConnected, sCpClient, sUsb, sCpWireless, sSession;
     static volatile String sAddr;
-    static boolean enabled() { return true; }
+    static boolean bridgeEnabled = true;
+    static boolean enabled() { return bridgeEnabled; }
+    static final long SPP_CONNECT_DELAY_MS = 3000;
+    static final class FakeHandler {
+        final ArrayDeque<Runnable> work = new ArrayDeque<>();
+        boolean postDelayed(Runnable r,long delay) { check(delay==3000,"existing delay"); work.add(r); return true; }
+        void next() { work.remove().run(); }
+    }
+    static final FakeHandler queue = new FakeHandler();
+    static FakeHandler handler() { return queue; }
+    static final class HfDeviceBTCMManager {
+        final List<String> queries = new ArrayList<>(), connects = new ArrayList<>();
+        Runnable duringQuery;
+        boolean connected;
+        boolean IbtcmIsSppConnectedDevice(String addr) {
+            queries.add(addr);
+            if (duringQuery != null) duringQuery.run();
+            return connected;
+        }
+        boolean IbtcmSppConnect(String addr) { connects.add(addr); return true; }
+    }
+    static volatile HfDeviceBTCMManager sBtcm;
+    static volatile SppRequest pendingSppConnect;
+    static void log(String s) {}
+    static void sendDetach() {}
+    static void startCpClient(String why) { sCpClient=true; }
     static final java.util.concurrent.atomic.AtomicInteger btGeneration = new java.util.concurrent.atomic.AtomicInteger();
     static volatile IIap2Service sIap2;
     static volatile Object sCp;
@@ -42,7 +67,10 @@ public class ReceiveTest {
     static int errors;
     static void error(String why, Throwable t) { errors++; }
 """ + "\n".join(method(s) for s in (
-    "static void onCpIapIn(", "static boolean onCpClientConnected(", "private static void acceptReceive(", "private static void flushPending(", "private static void resetReceive(", "private static void replaceReceiveService(", "private static boolean currentBtAttach(", "private static synchronized void failBtAttach(", "private static synchronized void invalidateBtAttach("
+    "static void onCpIapIn(", "static boolean onCpClientConnected(", "private static void acceptReceive(", "private static void flushPending(", "private static void resetReceive(", "private static void replaceReceiveService(", "private static boolean currentBtAttach(", "private static synchronized void failBtAttach(", "private static synchronized void invalidateBtAttach(",
+    "private static final class SppRequest", "private static boolean currentSppConnect(",
+    "private static synchronized void finishSppConnect(", "static void scheduleSppConnect(final String addr)",
+    "private static synchronized void scheduleSppConnect(", "static synchronized void onSppDown("
 )) + """
     static void check(boolean v,String msg) { if(!v) throw new AssertionError(msg); }
     static void send(int n) { onCpIapIn(null,new byte[]{(byte)n},1); }
@@ -132,7 +160,51 @@ public class ReceiveTest {
         invalidateBtAttach();
         sUsb=false; sSession=true;
         check(!currentBtAttach(newBt,sAddr),"USB takeover invalidates old generation even after unplug");
-        System.out.println("Bridge receive and Bluetooth generation checks passed");
+        // Exercise the actual delayed SPP scheduler, not a duplicate policy.
+        sUsb=false; sSession=false; sCpClient=false; sCpWireless=false; sAddr=null;
+        HfDeviceBTCMManager m=new HfDeviceBTCMManager(); sBtcm=m;
+        scheduleSppConnect("A"); scheduleSppConnect("A");
+        check(queue.work.size()==1,"duplicate event does not postpone first request");
+        scheduleSppConnect("B"); queue.next();
+        check(m.queries.isEmpty(),"superseded phone never queries Binder");
+        queue.next();
+        check(m.connects.equals(Arrays.asList("B")),"new phone connects with null attachment address");
+        scheduleSppConnect("C"); onSppDown("C"); queue.next();
+        check(m.queries.equals(Arrays.asList("B")),"matching down cancels pending request before attachment");
+        scheduleSppConnect("D"); onSppDown("other"); queue.next();
+        check(m.connects.equals(Arrays.asList("B","D")),"unrelated down does not cancel");
+        scheduleSppConnect("E"); sUsb=true; invalidateBtAttach(); sUsb=false; queue.next();
+        check(m.queries.equals(Arrays.asList("B","D")),"USB takeover invalidates even after unplug");
+        scheduleSppConnect("F"); sCpClient=true; queue.next(); sCpClient=false;
+        check(m.queries.equals(Arrays.asList("B","D")),"active channel excludes SPP");
+        scheduleSppConnect("G"); HfDeviceBTCMManager replacementManager=new HfDeviceBTCMManager(); sBtcm=replacementManager;
+        queue.next(); check(m.queries.equals(Arrays.asList("B","D")),"old manager not queried");
+        scheduleSppConnect("old-manager",m);
+        check(queue.work.isEmpty(),"late ready callback from old manager not admitted");
+        sBtcm=m; m.duringQuery=()->scheduleSppConnect("new");
+        scheduleSppConnect("H"); queue.next(); m.duringQuery=null;
+        check(!m.connects.contains("H"),"superseded during query never connects");
+        queue.next(); check(m.connects.contains("new"),"old completion cannot clear replacement");
+        m.duringQuery=()->{sUsb=true; invalidateBtAttach(); sUsb=false;};
+        scheduleSppConnect("I"); queue.next(); m.duringQuery=null;
+        check(!m.connects.contains("I"),"USB generation change during query");
+        m.duringQuery=()->{sBtcm=replacementManager;};
+        scheduleSppConnect("J"); queue.next(); m.duringQuery=null; sBtcm=m;
+        check(!m.connects.contains("J"),"manager replacement during query");
+        m.duringQuery=()->{onSppDown("K");};
+        scheduleSppConnect("K"); queue.next(); m.duringQuery=null;
+        check(!m.connects.contains("K"),"matching down during query");
+        m.duringQuery=()->{bridgeEnabled=false;};
+        scheduleSppConnect("L"); queue.next(); m.duringQuery=null; bridgeEnabled=true;
+        check(!m.connects.contains("L"),"disable during query");
+        m.connected=true; scheduleSppConnect("M"); queue.next(); m.connected=false;
+        check(!m.connects.contains("M"),"already connected never reconnects");
+        int errorsBefore=errors; m.duringQuery=()->{throw new IllegalStateException("fixture");};
+        scheduleSppConnect("N"); queue.next(); m.duringQuery=null;
+        check(errors==errorsBefore+1 && pendingSppConnect==null,"failed query releases pending request");
+        scheduleSppConnect("N"); queue.next();
+        check(m.connects.contains("N") && pendingSppConnect==null,"retry after failure");
+        System.out.println("Bridge receive, Bluetooth generation and delayed SPP scheduler checks passed");
     }
 }
 """
