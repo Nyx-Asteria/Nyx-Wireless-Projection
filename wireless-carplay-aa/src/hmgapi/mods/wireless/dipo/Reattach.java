@@ -53,7 +53,7 @@ final class Reattach {
     static final long GRACE_MS = 5000;
 
     private final Host host;
-    private boolean session, scheduled, waiting, linkUp, gaveUp, servicePaused;
+    private boolean session, scheduled, waiting, linkUp, gaveUp, servicePaused, serviceRecovery;
     /** re-attaches asked for this CarPlay session, and failures since the last ready session (the backoff step) */
     private int tries, streak;
     /** bumped for every timer, so a stale one does nothing */
@@ -76,6 +76,7 @@ final class Reattach {
         linkUp = false;
         gaveUp = false;
         servicePaused = false;
+        serviceRecovery = false;
     }
 
     /** the CarPlay session ended: nothing more to re-attach */
@@ -83,6 +84,7 @@ final class Reattach {
         if (!session) return;
         session = false;
         servicePaused = false;
+        serviceRecovery = false;
         cancelTimer();
         gen++;
         if (scheduled || waiting || tries > 0) host.log("CarPlay session ended: iAP2 re-attach state cleared (" + tries + " re-attach" + (tries == 1 ? "" : "es") + " this session)");
@@ -108,6 +110,7 @@ final class Reattach {
     synchronized void serviceLost() {
         if (!session || servicePaused) return;
         servicePaused = true;
+        serviceRecovery = true;
         // A scheduled but unissued attempt is a reservation, not an attempt.
         if (scheduled) {
             tries--;
@@ -200,12 +203,33 @@ final class Reattach {
      * true when it was a re-attach's ready (whose ask this schedules), false otherwise (RgWatch asks then)
      */
     synchronized boolean ready(String how) {
-        if (!session || servicePaused || !waiting) return false;
+        return ready(how, false);
+    }
+
+    /** Bridge has a bound service and component-5 readiness evidence. */
+    synchronized boolean readyFromBoundService(String how) {
+        return ready(how, true);
+    }
+
+    private boolean ready(String how, boolean boundService) {
+        if (!session) return false;
+        // A restored service can authenticate before a scheduled retry, including
+        // during listener registration. Do not tear down that recovered link.
+        boolean spontaneous = boundService && serviceRecovery && !waiting;
+        if (!spontaneous && (servicePaused || !waiting)) return false;
+        if (spontaneous && scheduled) {
+            tries--;
+            streak--;
+        }
+        scheduled = false;
+        servicePaused = false;
+        serviceRecovery = false;
         waiting = false;
         linkUp = false;
         streak = 0;
         cancelTimer();
-        host.log("re-attached (#" + tries + "): iAP2 comp 5 ready (" + how + ") " + (host.now() - askedAt) + " ms after asking");
+        if (spontaneous) host.log("iAP2 comp 5 ready after service restoration (" + how + "): retry canceled");
+        else host.log("re-attached (#" + tries + "): iAP2 comp 5 ready (" + how + ") " + (host.now() - askedAt) + " ms after asking");
         final int g = ++gen;
         timer = host.schedule(new Runnable() {
             @Override

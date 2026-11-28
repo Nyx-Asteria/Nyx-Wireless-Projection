@@ -163,6 +163,7 @@ public final class RgWatchTest {
         sessionEnd();
         linkDown();
         reattach();
+        spontaneousServiceRecovery();
         misc();
         System.out.println(oks + " ok, " + (fail == 0 ? "0 failed" : "FAILED"));
         System.exit(fail);
@@ -380,6 +381,40 @@ public final class RgWatchTest {
         w.sessionEnd();
         c.advance(120000);
         eq("session end cancels the pending re-attach ask and the watchdog", "3/0", h.asks.size() + "/" + c.due.size());
+    }
+
+    static void spontaneousServiceRecovery() {
+        Clock c = new Clock();
+        RgHost h = new RgHost(c);
+        RgWatch w = new RgWatch(h, true);
+        ReHost rh = new ReHost(c);
+        rh.w = w;
+        Reattach r = new Reattach(rh);
+        w.sessionUp(); r.sessionUp();
+        w.linkDown("service lost"); r.serviceLost();
+        r.serviceRestored();
+        Runnable old = c.runs.get(c.runs.size()-1);
+        RgWatch.ready(r, w, ID, false);
+        check("ambiguous readiness cannot cancel restored retry", r.busy() && !w.linkReady());
+        c.advance(500);
+        RgWatch.ready(r, w, OK, true);
+        RgWatch.ready(r, w, ID, true);
+        check("spontaneous authentication cancels reservation", !r.busy() && r.tries()==0 && w.linkReady());
+        old.run();
+        c.advance(1000);
+        eq("recovered link asks exactly once without retry", "1/0", h.asks.size()+"/"+rh.handovers);
+        w.linkDown("service lost"); r.serviceLost();
+        // A synchronous authenticated callback can precede registration return.
+        RgWatch.ready(r, w, OK, true);
+        r.serviceRestored();
+        c.advance(1000);
+        eq("authentication during registration prevents retry", "2/0", h.asks.size()+"/"+rh.handovers);
+        w.linkDown("normal link failure"); r.lost("normal link failure");
+        RgWatch.ready(r, w, OK, true);
+        check("normal scheduled retry retains previous policy", r.busy() && r.tries()==1);
+        r.sessionEnd(); w.sessionEnd();
+        c.advance(120000);
+        eq("session teardown leaves no retry or ask", "2/0/0", h.asks.size()+"/"+rh.handovers+"/"+c.due.size());
     }
 
     static void misc() {
