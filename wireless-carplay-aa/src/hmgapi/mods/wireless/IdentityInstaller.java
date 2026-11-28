@@ -302,7 +302,11 @@ final class IdentityInstaller {
                                     +" bypass="+NativeIdentity.startSessionStatus(11)+" lock failures="+NativeIdentity.startSessionStatus(12)
                                     +" admitted="+NativeIdentity.startSessionStatus(13)+" theme tables="+NativeIdentity.startSessionStatus(14)
                                     +" theme lookups="+NativeIdentity.startSessionStatus(15)+" builder failures="+NativeIdentity.startSessionStatus(16)
-                                    +" configurations="+NativeIdentity.startSessionStatus(17);
+                                    +" configurations="+NativeIdentity.startSessionStatus(17)
+                                    +" unarmed="+NativeIdentity.startSessionStatus(18)+" wrong table="+NativeIdentity.startSessionStatus(19)
+                                    +" wrong count="+NativeIdentity.startSessionStatus(20)+" disarmed after lock="+NativeIdentity.startSessionStatus(21)
+                                    +" theme table rejected="+NativeIdentity.startSessionStatus(22)+" incomplete identity="+NativeIdentity.startSessionStatus(23)
+                                    +" incomplete capabilities="+NativeIdentity.startSessionStatus(24)+" last combined optional rc="+NativeIdentity.startSessionStatus(25);
                                 if(!counters.equals(lastBuilderCounters)){log(mod,"RC9 native builder: "+counters);lastBuilderCounters=counters;}
                                 int observed=NativeIdentity.negotiationEvidence();
                                 if(armed && observed>=0 && registry.identityStatus().readiness==CarPlayIdentification.Readiness.ARMED
