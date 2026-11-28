@@ -19,7 +19,50 @@ java = """
 import java.util.*;
 import java.util.concurrent.*;
 public class ReceiveTest {
-    interface IIap2Service { void Iap2SvcTransportReadDone(byte[] b, int n); }
+    interface IIap2Service {
+        void Iap2SvcTransportReadDone(byte[] b, int n);
+        default int Iap2SvcInit(TxListener listener,Iap2ListenerInfo info) { return 0; }
+    }
+    static final class Iap2ListenerInfo {
+        void onSetSupportType(int n) {}
+        void onSetListenerName(String s) {}
+    }
+    static class IIap2Listener {
+        static abstract class Stub {
+            public abstract void connected(int c,String serial);
+            public abstract void disconnected(int c);
+            public abstract void notify(int what,int a,int b,Iap2NotiMsg msg);
+        }
+    }
+    static class Iap2NotiMsg {
+        Iap2ObjGroup getItemGroup() { return new Iap2ObjGroup(); }
+        static class Iap2ObjGroup {
+            int getItemCnt() { return 1; }
+            Iap2ObjItem getObjItem(int n) { return new Iap2ObjItem(); }
+        }
+        static class Iap2ObjItem {
+            int getItemParamType() { return OBJ_BLOB; }
+            byte[] getItemByteArray() { return new byte[]{42}; }
+        }
+    }
+    static final int COMPONENT_USB=1, COMPONENT_BT_CARPLAY=4, COMPONENT_CARPLAY_CLIENT=5;
+    static final int LISTENER_EXTERNAL_BT_TRANSPORT=1024, LISTENER_EXTERNAL_CARPLAY_TRANSPORT=2048;
+    static final int NOTI_BT_TRANSPORT_DATA=80, NOTI_CARPLAY_CLIENT_TRANSPORT_DATA=81, OBJ_BLOB=11;
+    static TxListener sTx;
+    static String sLastBtId;
+    static int usbGone, cpWrites, sppWrites, rgDown;
+    static void onUsbGone() { usbGone++; }
+    static void writeCp(byte[] data) { cpWrites++; }
+    static void writeSpp(byte[] data) { sppWrites++; }
+    static class Dipo { static void rgLinkDown(String why) { rgDown++; } }
+    static class Reattach {
+        int ready,lost;
+        void connected() { ready++; }
+        boolean active() { return true; }
+        boolean busy() { return false; }
+        void lost(String why) { lost++; }
+    }
+    static final Reattach sReattach=new Reattach();
     static volatile boolean sCpConnected, sCpClient, sUsb, sCpWireless, sSession;
     static volatile String sAddr;
     static boolean bridgeEnabled = true;
@@ -70,7 +113,9 @@ public class ReceiveTest {
     "static void onCpIapIn(", "static boolean onCpClientConnected(", "private static void acceptReceive(", "private static void flushPending(", "private static void resetReceive(", "private static void replaceReceiveService(", "private static boolean currentBtAttach(", "private static synchronized void failBtAttach(", "private static synchronized void invalidateBtAttach(",
     "private static final class SppRequest", "private static boolean currentSppConnect(",
     "private static synchronized void finishSppConnect(", "static void scheduleSppConnect(final String addr)",
-    "private static synchronized void scheduleSppConnect(", "static synchronized void onSppDown("
+    "private static synchronized void scheduleSppConnect(", "static synchronized void onSppDown(",
+    "static void onIap2Bound(", "static void onIap2Gone(", "private static boolean currentTxListener(",
+    "static final class TxListener extends IIap2Listener.Stub"
 )) + """
     static void check(boolean v,String msg) { if(!v) throw new AssertionError(msg); }
     static void send(int n) { onCpIapIn(null,new byte[]{(byte)n},1); }
@@ -204,7 +249,44 @@ public class ReceiveTest {
         check(errors==errorsBefore+1 && pendingSppConnect==null,"failed query releases pending request");
         scheduleSppConnect("N"); queue.next();
         check(m.connects.contains("N") && pendingSppConnect==null,"retry after failure");
-        System.out.println("Bridge receive, Bluetooth generation and delayed SPP scheduler checks passed");
+        // Real service loss/rebind and listener callbacks, including late events.
+        seen.clear(); sCpClient=true; sUsb=false; sSession=false; resetReceive();
+        IIap2Service serviceA=(b,n)->seen.add((int)b[0]);
+        IIap2Service serviceB=(b,n)->seen.add((int)b[0]);
+        onIap2Bound(serviceA); TxListener a=sTx;
+        a.connected(COMPONENT_CARPLAY_CLIENT,null);
+        send(21); check(seen.equals(Arrays.asList(21)),"current listener enables receive");
+        onIap2Bound(serviceA); check(sTx==a,"same service retains listener");
+        long beforeGone=rxGeneration;
+        onIap2Gone(serviceA);
+        check(sIap2==null && sTx==null && !sCpConnected && rxGeneration!=beforeGone,"service loss immediately invalidates receive");
+        send(22); check(seen.equals(Arrays.asList(21)),"no Binder delivery while service absent");
+        a.connected(COMPONENT_CARPLAY_CLIENT,null); a.notify(NOTI_CARPLAY_CLIENT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
+        check(!sCpConnected && cpWrites==0,"retired listener cannot revive link or send");
+        onIap2Bound(serviceB); TxListener b=sTx;
+        check(b!=a && !sCpConnected,"new service owns independent listener");
+        b.connected(COMPONENT_CARPLAY_CLIENT,null);
+        check(seen.equals(Arrays.asList(21,22)) && sCpConnected,"new listener drains only new generation");
+        int readyBefore=sReattach.ready;
+        a.connected(COMPONENT_CARPLAY_CLIENT,null);
+        a.disconnected(COMPONENT_CARPLAY_CLIENT);
+        a.connected(COMPONENT_USB,"old:serial");
+        a.disconnected(COMPONENT_BT_CARPLAY);
+        a.notify(NOTI_BT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
+        check(sCpConnected && !sUsb && sLastBtId==null && sppWrites==0
+              && sReattach.ready==readyBefore && sReattach.lost==0 && rgDown==0,"old service callbacks cannot alter current link");
+        onIap2Gone(serviceA); check(sIap2==serviceB && sTx==b && sCpConnected,"obsolete service loss ignored");
+        b.notify(NOTI_CARPLAY_CLIENT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
+        check(cpWrites==1,"current notification delivered");
+        b.connected(COMPONENT_USB,"new:serial"); check(sUsb && !sCpConnected && "new:serial".equals(sLastBtId),"current USB takeover preserved");
+        b.disconnected(COMPONENT_USB); check(!sUsb && usbGone==1,"current USB removal preserved");
+        b.connected(COMPONENT_CARPLAY_CLIENT,null);
+        b.disconnected(COMPONENT_CARPLAY_CLIENT);
+        check(!sCpConnected && rgDown==1 && sReattach.lost==1,"current channel disconnect preserved");
+        onIap2Bound(serviceA);
+        check(sTx!=a && sTx!=b && !sCpConnected,"replacement creates fresh owner even when service object returns");
+        b.connected(COMPONENT_CARPLAY_CLIENT,null); check(!sCpConnected,"prior listener cannot admit replacement");
+        System.out.println("Bridge receive, Bluetooth generation, delayed SPP and service ownership checks passed");
     }
 }
 """
