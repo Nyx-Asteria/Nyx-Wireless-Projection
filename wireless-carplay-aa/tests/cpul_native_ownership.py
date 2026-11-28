@@ -5,8 +5,15 @@ Not a substitute for matched-pin audit or HMG-API runtime reservation checks.
 import json
 from pathlib import Path
 
-PIN = "e3f5772829d0fd23efa78cf8c8e35a20cb4525e5"
-# source/mod/recipes/carplay-climate-m1.recipe at PIN; half-open ranges.
+PIN = "0e8ad4c13a9a708de6095977792e037b4bde7a61"
+# carplay-ultra-k5 RC12 source/mod/recipes/carplay-climate-m1.recipe
+# blob 0be5a5d6475a69a15b758d7c664c7377f9add3b6 at PIN; half-open ranges.
+# Manifest still RC11 at this source checkpoint. This is a source comparison,
+# not approval of a final RC12 package or concurrent runtime recipe ownership.
+STBT_PIN = "42a07f52821ee3cfbde71bb6bf2b5a457b150b5f"
+# STBT recipes/lane-notify-guard.recipe at STBT_PIN; stock ranges only.
+STBT_VERIFY = [(0x236a0,40),(0x22cd0,4)]
+STBT_WRITE = [(0x236bc,4),(0x22cd0,4)]
 CPUL_VERIFY = [(0x9c18, 20), (0xaf08, 20), (0x10eec, 17),
                (0x11710, 20), (0x12428, 20), (0x12542, 17),
                (0x1255c, 17), (0x12578, 17)]
@@ -34,10 +41,12 @@ def regions(source):
         raise ValueError("missing verification region")
     return result
 
-def conflicts(source):
+def conflicts(source, companion_regions=None):
+    if companion_regions is None:
+        companion_regions = CPUL_VERIFY + CPUL_WRITE
     return [(start, size, op, cp, n)
             for start, size, op in regions(source)
-            for cp, n in CPUL_VERIFY + CPUL_WRITE
+            for cp, n in companion_regions
             if max(start, cp) < min(start + size, cp + n)]
 
 def main():
@@ -56,6 +65,17 @@ def main():
         if hits:
             raise SystemExit(f"{name}: overlaps CPUL {PIN}: {hits}")
         print(f"{name}: no stock-region collision with CPUL {PIN}")
+    stbt_regions = STBT_VERIFY + STBT_WRITE
+    assert conflicts("verify 0x2369e 4 x -", stbt_regions)
+    assert not conflicts("verify 0x236c8 4 x -", stbt_regions)
+    iap2 = manifest["hooks"]["native"]["libiap2session.so"]
+    if not iap2:
+        raise SystemExit("missing iAP2 recipe declaration")
+    for name in iap2:
+        hits = conflicts((root / name).read_text(), stbt_regions)
+        if hits:
+            raise SystemExit(f"{name}: overlaps STBT {STBT_PIN}: {hits}")
+        print(f"{name}: no stock-region collision with STBT {STBT_PIN}")
 
 if __name__ == "__main__":
     main()

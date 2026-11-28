@@ -123,6 +123,7 @@ public final class SessionExporter {
         private final File proc;
         final File spool;
         private java.util.List<java.util.Set<String>> previous;
+        private boolean observationGap;
         private long sequence;
         ProcessEvidence(File proc,File spool){this.proc=proc;this.spool=spool;}
 
@@ -169,10 +170,18 @@ public final class SessionExporter {
                         File stat=new File(entry,"stat");
                         String ticks=startTicks(stat);
                         // Re-read name and start time to reject a replaced PID.
-                        if(ticks!=null && name.equals(firstArg(new File(entry,"cmdline"))) && ticks.equals(startTicks(stat)))
-                            result.get(k).add(pid+":"+ticks);
+                        if(ticks!=null){
+                            if(name.equals(firstArg(new File(entry,"cmdline"))) && ticks.equals(startTicks(stat)))
+                                result.get(k).add(pid+":"+ticks);
+                            else if(entry.isDirectory())throw new IOException("unstable process sample");
+                        }
                     }
-                }catch(FileNotFoundException vanished){ /* Process may have exited during scan. */ }
+                }catch(FileNotFoundException vanished){
+                    // FileNotFoundException also represents permission denial. Only
+                    // treat a PID that has actually vanished as absent; otherwise
+                    // the whole observation is incomplete, not a disappearance.
+                    if(entry.isDirectory())throw new IOException("incomplete process sample");
+                }
             }
             return result;
         }
@@ -226,9 +235,17 @@ public final class SessionExporter {
             if(count>=LIMIT)throw new IOException("process evidence retention full; unexported samples retained");
         }
         void poll()throws Exception{
-            java.util.List<java.util.Set<String>> observed;
-            try{observed=scan();}
-            catch(IOException failure){previous=null;throw failure;}
+            try{observe();}
+            catch(Exception failure){
+                // A scan or persistence failure is a gap in evidence. Never
+                // compare the next reliable observation across that gap.
+                previous=null;
+                observationGap=true;
+                throw failure;
+            }
+        }
+        private void observe()throws Exception{
+            java.util.List<java.util.Set<String>> observed=scan();
             if(observed.equals(previous))return;
             reserve();
             long now=System.currentTimeMillis();
@@ -252,11 +269,13 @@ public final class SessionExporter {
             write(child(pending,"session.log"),events.toString());
             write(child(pending,"errors.log"),"");
             write(child(pending,"summary.txt"),"wall_ms="+now+"\nobserver_monotonic_ms="+(System.nanoTime()/1000000L)
+                    +"\nobservation_gap="+observationGap
                     +"\nsource=proc observation; no exit cause inferred\n");
             flushDirectory(pending,NO_GUARD);
             if(target.exists() || !pending.renameTo(target))throw new IOException("process evidence publication failed");
             flushDirectory(spool,NO_GUARD);
             previous=observed;
+            observationGap=false;
         }
     }
 

@@ -85,6 +85,36 @@ public final class SessionExporterTest {
         try{observer.poll();throw new AssertionError("unexported process evidence overwritten");}catch(IOException expected){}
         check(spool.list().length==SessionExporter.ProcessEvidence.LIMIT,"retention preserves unexported samples");
     }
+    private static void processObservationGap(File root)throws Exception{
+        File proc=new File(root,"proc-gap-fixture"),spool=new File(root,"process-gap-spool");
+        check(proc.mkdir(),"gap fixture");
+        fakeProcess(proc,"10","com.tcc.iap2server","111");
+        fakeProcess(proc,"20","com.daudio.app.dipo","222");
+        SessionExporter.ProcessEvidence observer=new SessionExporter.ProcessEvidence(proc,spool);
+        observer.poll();
+        check(new File(proc,"10/stat").delete(),"simulate unreadable target stat with PID still present");
+        try{observer.poll();throw new AssertionError("incomplete scan accepted");}catch(IOException expected){}
+        check(spool.list().length==1,"failed observation cannot publish a transition");
+        remove(new File(proc,"10"));
+        observer.poll();
+        String logs=processLogs(spool);
+        check(logs.contains("iap2 baseline observed_count=0")&&!logs.contains("iap2 not_observed"),"gap cannot imply disappearance");
+        boolean marked=false;
+        for(File f:spool.listFiles()){
+            String summary=new String(Files.readAllBytes(new File(f,"summary.txt").toPath()),"UTF-8");
+            if(summary.contains("observation_gap=true"))marked=true;
+        }
+        check(marked,"persist gap on next reliable observation");
+        fakeProcess(proc,"11","com.tcc.iap2server","333");
+        observer.poll();remove(new File(proc,"11"));observer.poll();
+        check(processLogs(spool).contains("iap2 not_observed observed_count=0"),"continuous observations retain disappearance evidence");
+        File unknown=new File(proc,"30");check(unknown.mkdir(),"unreadable candidate");
+        try{observer.poll();throw new AssertionError("unknown unreadable PID accepted");}catch(IOException expected){}
+        check(spool.list().length==4,"unknown PID cannot publish misleading observation");
+        remove(unknown);
+        observer.poll();
+        check(spool.list().length==5,"new baseline follows incomplete enumeration");
+    }
     public static void main(String[] args) throws Exception {
         hashRegression();
         File root = Files.createTempDirectory("java-session-export").toFile();
@@ -96,6 +126,7 @@ public final class SessionExporterTest {
         catch(java.security.NoSuchAlgorithmException expected) {}
         try {
             processEvidence(root);
+            processObservationGap(root);
             File spool = new File(root, "spool"), usb = new File(root, "usb");
             check(spool.mkdir() && usb.mkdir(), "directories");
             File mounts = new File(root, "mounts");
