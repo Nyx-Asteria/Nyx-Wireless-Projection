@@ -56,13 +56,26 @@ public class ReceiveTest {
     static void writeSpp(byte[] data) { sppWrites++; }
     static class Dipo { static void rgLinkDown(String why) { rgDown++; } }
     static class Reattach {
-        int ready,lost;
+        int ready,lost,serviceLoss,serviceRestore;
+        boolean paused;
+        void serviceLost() { if (!paused) { paused=true; serviceLoss++; } }
+        void serviceRestored() { if (paused) { paused=false; serviceRestore++; } }
         void connected() { ready++; }
         boolean active() { return true; }
         boolean busy() { return false; }
         void lost(String why) { lost++; }
     }
     static final Reattach sReattach=new Reattach();
+    static class AttachGeneration {
+        int generation;
+        int advance() { return ++generation; }
+    }
+    static final AttachGeneration attachGeneration=new AttachGeneration();
+    static class CpTx {
+        int resets;
+        void reset(String why,boolean fresh) { check(!fresh,"service loss must not create sender"); resets++; }
+    }
+    static final CpTx sCpTx=new CpTx();
     static volatile boolean sCpConnected, sCpClient, sUsb, sCpWireless, sSession;
     static volatile String sAddr;
     static boolean bridgeEnabled = true;
@@ -258,13 +271,19 @@ public class ReceiveTest {
         send(21); check(seen.equals(Arrays.asList(21)),"current listener enables receive");
         onIap2Bound(serviceA); check(sTx==a,"same service retains listener");
         long beforeGone=rxGeneration;
+        int beforeAttach=attachGeneration.generation;
         onIap2Gone(serviceA);
         check(sIap2==null && sTx==null && !sCpConnected && rxGeneration!=beforeGone,"service loss immediately invalidates receive");
+        check(attachGeneration.generation!=beforeAttach && sReattach.paused && sReattach.serviceLoss==1
+              && sCpTx.resets==1 && rgDown==1,"service loss cancels queued handover, pauses retry and retires old sender");
+        onIap2Gone(serviceA);
+        check(sReattach.serviceLoss==1 && sCpTx.resets==1,"duplicate loss is ignored");
         send(22); check(seen.equals(Arrays.asList(21)),"no Binder delivery while service absent");
         a.connected(COMPONENT_CARPLAY_CLIENT,null); a.notify(NOTI_CARPLAY_CLIENT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
         check(!sCpConnected && cpWrites==0,"retired listener cannot revive link or send");
         onIap2Bound(serviceB); TxListener b=sTx;
         check(b!=a && !sCpConnected,"new service owns independent listener");
+        check(!sReattach.paused && sReattach.serviceRestore==1,"new service resumes paused recovery");
         b.connected(COMPONENT_CARPLAY_CLIENT,null);
         check(seen.equals(Arrays.asList(21,22)) && sCpConnected,"new listener drains only new generation");
         int readyBefore=sReattach.ready;
@@ -274,7 +293,7 @@ public class ReceiveTest {
         a.disconnected(COMPONENT_BT_CARPLAY);
         a.notify(NOTI_BT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
         check(sCpConnected && !sUsb && sLastBtId==null && sppWrites==0
-              && sReattach.ready==readyBefore && sReattach.lost==0 && rgDown==0,"old service callbacks cannot alter current link");
+              && sReattach.ready==readyBefore && sReattach.lost==0 && rgDown==1,"old service callbacks cannot alter current link");
         onIap2Gone(serviceA); check(sIap2==serviceB && sTx==b && sCpConnected,"obsolete service loss ignored");
         b.notify(NOTI_CARPLAY_CLIENT_TRANSPORT_DATA,0,0,new Iap2NotiMsg());
         check(cpWrites==1,"current notification delivered");
@@ -282,7 +301,7 @@ public class ReceiveTest {
         b.disconnected(COMPONENT_USB); check(!sUsb && usbGone==1,"current USB removal preserved");
         b.connected(COMPONENT_CARPLAY_CLIENT,null);
         b.disconnected(COMPONENT_CARPLAY_CLIENT);
-        check(!sCpConnected && rgDown==1 && sReattach.lost==1,"current channel disconnect preserved");
+        check(!sCpConnected && rgDown==2 && sReattach.lost==1,"current channel disconnect preserved");
         onIap2Bound(serviceA);
         check(sTx!=a && sTx!=b && !sCpConnected,"replacement creates fresh owner even when service object returns");
         b.connected(COMPONENT_CARPLAY_CLIENT,null); check(!sCpConnected,"prior listener cannot admit replacement");

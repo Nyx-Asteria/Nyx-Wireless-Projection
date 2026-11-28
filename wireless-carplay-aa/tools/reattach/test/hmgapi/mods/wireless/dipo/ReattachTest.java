@@ -111,6 +111,7 @@ public final class ReattachTest {
 
     public static void main(String[] a) throws Exception {
         reattach();
+        serviceOutage();
         cpTx();
         System.out.println(oks + " ok, " + (fail == 0 ? "0 failed" : "FAILED"));
         System.exit(fail);
@@ -290,6 +291,39 @@ public final class ReattachTest {
         r.lost("x");
         h.advance(2000);
         eq("the next CarPlay session may re-attach again", Reattach.MAX_TRIES + 1, h.handovers.size());
+    }
+
+    static void serviceOutage() {
+        Fake h = new Fake();
+        Reattach r = new Reattach(h);
+        r.serviceLost(); r.serviceRestored();
+        eq("outage outside projection schedules nothing", 0, h.pending());
+        r.sessionUp();
+        r.lost(CF);
+        Runnable old = h.runs.get(h.runs.size()-1);
+        h.advance(500);
+        r.serviceLost(); r.serviceLost();
+        eq("outage cancels unissued reservation", "0/0", r.tries()+"/"+h.pending());
+        old.run(); r.lost(CF); r.connected(); r.ready(OK);
+        h.advance(120000);
+        eq("no retries or asks during service outage", "0/0/0", h.handovers.size()+"/"+h.asks+"/"+h.pending());
+        r.serviceRestored(); r.serviceRestored();
+        eq("one retry on service restoration", 1, h.pending());
+        h.advance(1999); eq("first backoff retained", 0, h.handovers.size());
+        h.advance(1); eq("reserved attempt becomes actual attempt", "[1]", h.handovers.toString());
+        r.serviceLost();
+        eq("already issued attempt retained", 1, r.tries());
+        h.advance(120000); eq("ready timer canceled during outage", 0, h.pending());
+        r.serviceRestored(); h.advance(4999);
+        eq("next backoff retained after issued attempt", 1, h.handovers.size());
+        h.advance(1); r.connected(); r.ready(OK);
+        eq("second actual attempt", "[1, 2]", h.handovers.toString());
+        r.serviceLost(); h.advance(10000);
+        eq("outage cancels pending post-ready ask", 0, h.asks);
+        r.sessionEnd(); r.serviceRestored(); h.advance(120000);
+        eq("service returns after projection ends: no retry", "2/0", h.handovers.size()+"/"+h.pending());
+        r.sessionUp(); r.serviceLost(); r.serviceRestored(); h.advance(2000);
+        eq("new session begins with fresh retry budget", "[1, 2, 1]", h.handovers.toString());
     }
 
     // ---- CpTx: real threads ----

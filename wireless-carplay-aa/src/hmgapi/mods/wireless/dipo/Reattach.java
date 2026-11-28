@@ -53,7 +53,7 @@ final class Reattach {
     static final long GRACE_MS = 5000;
 
     private final Host host;
-    private boolean session, scheduled, waiting, linkUp, gaveUp;
+    private boolean session, scheduled, waiting, linkUp, gaveUp, servicePaused;
     /** re-attaches asked for this CarPlay session, and failures since the last ready session (the backoff step) */
     private int tries, streak;
     /** bumped for every timer, so a stale one does nothing */
@@ -75,12 +75,14 @@ final class Reattach {
         waiting = false;
         linkUp = false;
         gaveUp = false;
+        servicePaused = false;
     }
 
     /** the CarPlay session ended: nothing more to re-attach */
     synchronized void sessionEnd() {
         if (!session) return;
         session = false;
+        servicePaused = false;
         cancelTimer();
         gen++;
         if (scheduled || waiting || tries > 0) host.log("CarPlay session ended: iAP2 re-attach state cleared (" + tries + " re-attach" + (tries == 1 ? "" : "es") + " this session)");
@@ -95,16 +97,40 @@ final class Reattach {
 
     /** a re-attach is planned or under way (its own disconnect of the dead session is expected) */
     synchronized boolean busy() {
-        return scheduled || waiting;
+        return scheduled || waiting || servicePaused;
     }
 
     synchronized int tries() {
         return tries;
     }
 
+    /** Binder service is absent: cancel timers, retaining actual attempts and backoff. */
+    synchronized void serviceLost() {
+        if (!session || servicePaused) return;
+        servicePaused = true;
+        // A scheduled but unissued attempt is a reservation, not an attempt.
+        if (scheduled) {
+            tries--;
+            streak--;
+        }
+        scheduled = false;
+        waiting = false;
+        linkUp = false;
+        cancelTimer();
+        gen++;
+        host.log("iAP2 re-attach paused: service unavailable");
+    }
+
+    /** A replacement listener was registered; resume through the existing bounded backoff. */
+    synchronized void serviceRestored() {
+        if (!session || !servicePaused) return;
+        servicePaused = false;
+        fail("iAP2 service restored");
+    }
+
     /** component 5's iAP2 link failed while the CarPlay session is up */
     synchronized void lost(String why) {
-        if (!session || scheduled) return;
+        if (!session || scheduled || servicePaused) return;
         if (waiting && host.now() - askedAt < GRACE_MS) {
             host.log("iAP2 comp 5 lost (" + why + ") right after re-attach #" + tries + " was asked for: ignored (the old session's teardown)");
             return;
@@ -138,7 +164,7 @@ final class Reattach {
     }
 
     private synchronized void fire(int g) {
-        if (!session || !scheduled || g != gen) return;
+        if (!session || servicePaused || !scheduled || g != gen) return;
         scheduled = false;
         waiting = true;
         linkUp = false;
@@ -154,7 +180,7 @@ final class Reattach {
     }
 
     private synchronized void timeout(int g) {
-        if (!session || !waiting || g != gen) return;
+        if (!session || servicePaused || !waiting || g != gen) return;
         timer = null;
         String m = linkUp ? "re-attach #" + tries + ": link up but iAP2 not ready after " + READY_TIMEOUT_MS / 1000 + " s"
                 : "re-attach #" + tries + ": iAP2 comp 5 not connected after " + READY_TIMEOUT_MS / 1000 + " s";
@@ -164,7 +190,7 @@ final class Reattach {
 
     /** component 5's iAP2 link is up ("iAP2 connected comp=5"): not yet a usable session */
     synchronized void connected() {
-        if (!session || !waiting || linkUp) return;
+        if (!session || servicePaused || !waiting || linkUp) return;
         linkUp = true;
         host.log("re-attach #" + tries + ": iAP2 comp 5 link up after " + (host.now() - askedAt) + " ms, waiting for identification");
     }
@@ -174,7 +200,7 @@ final class Reattach {
      * true when it was a re-attach's ready (whose ask this schedules), false otherwise (RgWatch asks then)
      */
     synchronized boolean ready(String how) {
-        if (!session || !waiting) return false;
+        if (!session || servicePaused || !waiting) return false;
         waiting = false;
         linkUp = false;
         streak = 0;
@@ -191,7 +217,7 @@ final class Reattach {
     }
 
     private synchronized void ask(int g) {
-        if (!session || g != gen) return;
+        if (!session || servicePaused || g != gen) return;
         timer = null;
         host.askAgain();
         host.log("route guidance + now playing asked again");

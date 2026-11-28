@@ -142,7 +142,10 @@ final class Bridge {
             info.onSetSupportType(LISTENER_EXTERNAL_BT_TRANSPORT | LISTENER_EXTERNAL_CARPLAY_TRANSPORT);
             info.onSetListenerName("EV6_CPWL_BT");
             log("Iap2SvcInit(EV6_CPWL_BT, 0xc00) = " + s.Iap2SvcInit(listener, info));
-            if (currentTxListener(listener)) flushPending();
+            if (currentTxListener(listener)) {
+                flushPending();
+                if (currentTxListener(listener) && sCpClient && !sUsb && enabled()) sReattach.serviceRestored();
+            }
         } catch (Throwable t) {
             error("onIap2Bound", t);
         }
@@ -151,11 +154,19 @@ final class Bridge {
     // ServiceConnection reports loss independently of the component callbacks.
     // Invalidate the old receive generation immediately, not only on rebind.
     static void onIap2Gone(IIap2Service expected) {
+        final boolean client;
         synchronized (sPendingIn) {
             if (expected == null || sIap2 != expected) return;
             sIap2 = null;
             sTx = null;
             resetReceive();
+            client = sCpClient && !sUsb;
+            if (client) attachGeneration.advance();
+        }
+        if (client && sCpClient && !sUsb) {
+            sReattach.serviceLost();
+            Dipo.rgLinkDown("iAP2 service lost");
+            sCpTx.reset("iAP2 service lost", false);
         }
         log("iAP2 service lost: receive generation invalidated");
     }
@@ -715,13 +726,14 @@ final class Bridge {
      * route guidance 1 s later); any other ready (the first handover) has RgWatch ask 1 s later. One ask per ready.
      */
     static void comp5Ready(String how, boolean linkUp) {
+        if (sIap2 == null || !sCpClient || sUsb) return;
         RgWatch.ready(sReattach, Dipo.rgWatch, how, linkUp);
     }
 
     /** Reattach's host: ask for the CarPlay channel's session again, as startCpClient did */
     static void reattachCpClient(final int attempt) {
-        if (!sCpClient || sUsb) {
-            log("re-attach #" + attempt + " skipped (cpClient=" + sCpClient + " usb=" + sUsb + ")");
+        if (!sCpClient || sUsb || sIap2 == null) {
+            log("re-attach #" + attempt + " skipped (cpClient=" + sCpClient + " usb=" + sUsb + " service=" + (sIap2 != null) + ")");
             return;
         }
         resetReceive();
@@ -741,7 +753,7 @@ final class Bridge {
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                     i.putExtra("component", COMPONENT_CARPLAY_CLIENT);
                     i.putExtra("serial", addr);
-                    if (!currentAttach(generation)) return;
+                    if (!currentAttach(generation) || sIap2 == null) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested again (re-attach #" + attempt + ")");
                 } catch (Throwable t) {
