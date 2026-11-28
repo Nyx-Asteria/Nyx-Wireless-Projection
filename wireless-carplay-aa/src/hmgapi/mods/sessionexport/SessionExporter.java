@@ -52,8 +52,22 @@ public final class SessionExporter {
         String prefix = wcp ? "WCP-LOGS" : "TBT-LOGS";
         if(wcp)System.out.println("WCP exporter 2.2.1-rc.8 provider-independent SHA-256");
         String previous = "";
+        ProcessEvidence processEvidence = wcp ? new ProcessEvidence(new File("/proc"),
+                new File("/data/hmgapi/logs/wcp-process-evidence")) : null;
+        String previousProcessError = "";
         while (true) {
             String error = "";
+            // Sample even with no mounted USB or active projection session.
+            if (processEvidence != null) {
+                String processError = "";
+                try { processEvidence.poll(); }
+                catch (Exception failure) { processError = failure.getClass().getSimpleName(); }
+                if (!processError.equals(previousProcessError)) {
+                    System.err.println(processError.isEmpty() ? "Process evidence recording recovered"
+                            : "Process evidence unavailable: " + processError);
+                    previousProcessError = processError;
+                }
+            }
             try {
                 for (String path : ROOTS) {
                     File root = new File(path);
@@ -77,6 +91,7 @@ public final class SessionExporter {
                         catch (Exception e) { if (first == null) first = e; }
                         if(wcp){
                             try{exportBundles(new File(files,"wcp-startup-bundles"),child(dest,"startup-dipo"),guard);}catch(Exception ex){if(first==null)first=ex;}
+                            try{exportBundles(processEvidence.spool,child(dest,"startup-processes"),guard);}catch(Exception ex){if(first==null)first=ex;}
                             try{exportBundles(new File("/data/data/com.tcc.iap2server/files/wcp-iap2-startup-bundles"),child(dest,"startup-iap2"),guard);}catch(Exception ex){if(first==null)first=ex;}
                         }
                         if (!wcp) {
@@ -92,6 +107,156 @@ public final class SessionExporter {
                 previous = error;
             }
             Thread.sleep(5000);
+        }
+    }
+
+    /**
+     * Root-side process observation independent of DiPO and iAP2 lifetimes.
+     * Only two exact argv[0] names, counts and transition categories are retained.
+     * PID/start ticks are compared in memory to distinguish PID reuse; no argv,
+     * process token, unrelated process detail, or logcat payload is published.
+     */
+    static final class ProcessEvidence {
+        private static final String[] TARGETS={"com.tcc.iap2server","com.daudio.app.dipo"};
+        private static final String[] LABELS={"iap2","dipo"};
+        static final int LIMIT=20;
+        private final File proc;
+        final File spool;
+        private java.util.List<java.util.Set<String>> previous;
+        private long sequence;
+        ProcessEvidence(File proc,File spool){this.proc=proc;this.spool=spool;}
+
+        private static String firstArg(File file)throws IOException{
+            byte[] bytes=new byte[128];int n=0;
+            try(InputStream in=new FileInputStream(file)){
+                while(n<bytes.length){
+                    int b=in.read();
+                    if(b<=0)return new String(bytes,0,n,"UTF-8");
+                    bytes[n++]=(byte)b;
+                }
+            }
+            return ""; // Not one of the short, exact target names.
+        }
+        private static String startTicks(File stat)throws IOException{
+            byte[] bytes=new byte[4096];int n=0;
+            try(InputStream in=new FileInputStream(stat)){
+                while(n<bytes.length){
+                    int count=in.read(bytes,n,bytes.length-n);
+                    if(count<0)break;
+                    n+=count;
+                }
+            }
+            String line=new String(bytes,0,n,"UTF-8");
+            int end=line.lastIndexOf(')');
+            if(end<0 || end+2>=line.length())throw new IOException("invalid process stat");
+            String[] fields=line.substring(end+2).trim().split("\\s+");
+            // Field 3 (state) begins after comm; field 22 is index 19.
+            if(fields.length<20 || !fields[19].matches("[0-9]+"))throw new IOException("invalid process start time");
+            if("Z".equals(fields[0]) || "X".equals(fields[0]))return null;
+            return fields[19];
+        }
+        java.util.List<java.util.Set<String>> scan()throws IOException{
+            File[] entries=proc.listFiles();
+            if(entries==null)throw new IOException("process listing unavailable");
+            java.util.List<java.util.Set<String>> result=new java.util.ArrayList<java.util.Set<String>>();
+            for(int k=0;k<TARGETS.length;k++)result.add(new java.util.TreeSet<String>());
+            for(File entry:entries){
+                String pid=entry.getName();
+                if(!pid.matches("[0-9]+") || !entry.isDirectory())continue;
+                try{
+                    String name=firstArg(new File(entry,"cmdline"));
+                    for(int k=0;k<TARGETS.length;k++)if(TARGETS[k].equals(name)){
+                        File stat=new File(entry,"stat");
+                        String ticks=startTicks(stat);
+                        // Re-read name and start time to reject a replaced PID.
+                        if(ticks!=null && name.equals(firstArg(new File(entry,"cmdline"))) && ticks.equals(startTicks(stat)))
+                            result.get(k).add(pid+":"+ticks);
+                    }
+                }catch(FileNotFoundException vanished){ /* Process may have exited during scan. */ }
+            }
+            return result;
+        }
+        private static void write(File target,String value)throws IOException{
+            try(FileOutputStream out=new FileOutputStream(target)){
+                out.write(value.getBytes("UTF-8"));out.getFD().sync();
+            }
+        }
+        private void clearKnown(File folder,boolean exported)throws IOException{
+            File[] files=folder.listFiles();
+            if(files==null)throw new IOException("process evidence directory unavailable");
+            for(File f:files){
+                String name=f.getName();
+                if(!(bundlePayload(name,false) || (exported && name.equals(".exported")))
+                        || !child(folder,name).isFile())throw new IOException("unknown process evidence entry retained");
+            }
+            for(File f:files)if(!child(folder,f.getName()).delete())throw new IOException("process evidence cleanup failed");
+            if(!folder.delete())throw new IOException("process evidence cleanup failed");
+        }
+        private void reserve()throws Exception{
+            directory(spool);
+            File[] entries=spool.listFiles();
+            if(entries==null)throw new IOException("process evidence spool unavailable");
+            Arrays.sort(entries);
+            int count=0;
+            for(File f:entries){
+                String name=f.getName();
+                if(name.endsWith(".pending") && sessionFolder(name.substring(0,name.length()-8))){
+                    // Only this collector creates .pending folders. Recover a complete
+                    // staged sample; discard only known, incomplete staging files.
+                    File pending=child(spool,name);
+                    if(!pending.isDirectory())throw new IOException("invalid process evidence staging");
+                    File target=child(spool,name.substring(0,name.length()-8));
+                    if(child(pending,"summary.txt").isFile() && child(pending,"session.log").isFile() && child(pending,"errors.log").isFile()){
+                        if(target.exists() || !pending.renameTo(target))throw new IOException("process evidence recovery conflict");
+                        flushDirectory(spool,NO_GUARD);
+                        count++;
+                    }else clearKnown(pending,false);
+                }else if(sessionFolder(name) && child(spool,name).isDirectory())count++;
+            }
+            if(count<LIMIT)return;
+            entries=spool.listFiles();
+            if(entries==null)throw new IOException("process evidence spool unavailable");
+            Arrays.sort(entries);
+            for(File f:entries){
+                if(count<LIMIT)break;
+                if(sessionFolder(f.getName()) && child(spool,f.getName()).isDirectory() && verifiedBundleMarker(f)){
+                    clearKnown(f,true);count--;
+                }
+            }
+            if(count>=LIMIT)throw new IOException("process evidence retention full; unexported samples retained");
+        }
+        void poll()throws Exception{
+            java.util.List<java.util.Set<String>> observed;
+            try{observed=scan();}
+            catch(IOException failure){previous=null;throw failure;}
+            if(observed.equals(previous))return;
+            reserve();
+            long now=System.currentTimeMillis();
+            String stamp=new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss",java.util.Locale.US).format(new java.util.Date(now));
+            File target, pending;
+            do{
+                String name=stamp+"_session-"+(++sequence)+"_00000000-0000-0000-0000-000000000000";
+                target=child(spool,name);pending=child(spool,name+".pending");
+            }while(target.exists() || pending.exists());
+            if(!pending.mkdir())throw new IOException("cannot stage process evidence");
+            StringBuilder events=new StringBuilder();
+            for(int k=0;k<TARGETS.length;k++){
+                java.util.Set<String> current=observed.get(k),prior=previous==null?null:previous.get(k);
+                if(prior!=null && prior.equals(current))continue;
+                String kind=prior==null?"baseline":current.isEmpty()?"not_observed":
+                        prior.isEmpty()?"observed":"process_identity_changed";
+                events.append(now).append(" ").append(LABELS[k]).append(" ").append(kind)
+                        .append(" observed_count=").append(current.size()).append('\n');
+            }
+            // A complete summary is the final staging write.
+            write(child(pending,"session.log"),events.toString());
+            write(child(pending,"errors.log"),"");
+            write(child(pending,"summary.txt"),"wall_ms="+now+"\nobserver_monotonic_ms="+(System.nanoTime()/1000000L)
+                    +"\nsource=proc observation; no exit cause inferred\n");
+            flushDirectory(pending,NO_GUARD);
+            if(target.exists() || !pending.renameTo(target))throw new IOException("process evidence publication failed");
+            flushDirectory(spool,NO_GUARD);
+            previous=observed;
         }
     }
 

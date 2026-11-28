@@ -37,6 +37,54 @@ public final class SessionExporterTest {
             check(Arrays.equals(expected,stream.digest()),"stream boundary "+len);
         }
     }
+    private static void fakeProcess(File proc,String pid,String name,String ticks)throws Exception{
+        File dir=new File(proc,pid);check(dir.isDirectory()||dir.mkdir(),"fake process");
+        put(new File(dir,"cmdline"),name+"\u0000PRIVATE_ARGUMENT");
+        StringBuilder stat=new StringBuilder(pid+" (name with ) spaces) S");
+        for(int i=4;i<=21;i++)stat.append(" 0");
+        stat.append(" ").append(ticks).append(" 0");
+        put(new File(dir,"stat"),stat.toString());
+    }
+    private static String processLogs(File spool)throws Exception{
+        StringBuilder out=new StringBuilder();
+        File[] entries=spool.listFiles();check(entries!=null,"process spool");
+        for(File entry:entries)if(entry.isDirectory() && new File(entry,"session.log").isFile())
+            out.append(new String(Files.readAllBytes(new File(entry,"session.log").toPath()),"UTF-8"));
+        return out.toString();
+    }
+    private static void processEvidence(File root)throws Exception{
+        File proc=new File(root,"proc-fixture"),spool=new File(root,"process-spool"),dest=new File(root,"process-usb");
+        check(proc.mkdir(),"proc fixture");
+        fakeProcess(proc,"10","com.tcc.iap2server","111");
+        fakeProcess(proc,"20","com.daudio.app.dipo","222");
+        fakeProcess(proc,"30","com.tcc.iap2server:other","333");
+        SessionExporter.ProcessEvidence observer=new SessionExporter.ProcessEvidence(proc,spool);
+        observer.poll();observer.poll();
+        check(spool.list().length==1,"unchanged process sample not written");
+        fakeProcess(proc,"10","com.tcc.iap2server","444");
+        observer.poll();
+        check(spool.list().length==2,"same PID with changed start time is replacement evidence");
+        remove(new File(proc,"10"));observer.poll();
+        String logs=processLogs(spool);
+        check(logs.contains("iap2 process_identity_changed observed_count=1"),"replacement metadata");
+        check(logs.contains("iap2 not_observed observed_count=0"),"disappearance metadata");
+        check(!logs.contains("PRIVATE_ARGUMENT")&&!logs.contains("10:444")&&!logs.contains("com.tcc"),"raw names, args and start tokens excluded");
+        fakeProcess(proc,"11","com.tcc.iap2server","555");observer.poll();
+        check(processLogs(spool).contains("iap2 observed observed_count=1"),"return metadata");
+        SessionExporter.exportBundles(spool,dest,()->{});
+        for(File folder:spool.listFiles())check(SessionExporter.verifiedBundleMarker(folder),"verified process export");
+        for(int k=0;k<SessionExporter.ProcessEvidence.LIMIT-4;k++){
+            fakeProcess(proc,"11","com.tcc.iap2server",Integer.toString(600+k));observer.poll();
+        }
+        check(spool.list().length==SessionExporter.ProcessEvidence.LIMIT,"bounded storage");
+        for(int k=0;k<4;k++){
+            fakeProcess(proc,"11","com.tcc.iap2server",Integer.toString(700+k));observer.poll();
+        }
+        check(spool.list().length==SessionExporter.ProcessEvidence.LIMIT,"only verified samples reclaimed");
+        fakeProcess(proc,"11","com.tcc.iap2server","999");
+        try{observer.poll();throw new AssertionError("unexported process evidence overwritten");}catch(IOException expected){}
+        check(spool.list().length==SessionExporter.ProcessEvidence.LIMIT,"retention preserves unexported samples");
+    }
     public static void main(String[] args) throws Exception {
         hashRegression();
         File root = Files.createTempDirectory("java-session-export").toFile();
@@ -47,6 +95,7 @@ public final class SessionExporterTest {
         try { java.security.MessageDigest.getInstance("SHA-256"); throw new AssertionError("provider unexpectedly available"); }
         catch(java.security.NoSuchAlgorithmException expected) {}
         try {
+            processEvidence(root);
             File spool = new File(root, "spool"), usb = new File(root, "usb");
             check(spool.mkdir() && usb.mkdir(), "directories");
             File mounts = new File(root, "mounts");
