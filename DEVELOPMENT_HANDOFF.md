@@ -1,3 +1,21 @@
+# RC9 delayed SPP connection admission and scheduler regression
+
+Parent 49d35dcd663a089cd6d014bd59e52aa70cd0d319 verified complete CI 46180757084 (pin, mod, journal). Stage 2 source audit identified that the existing three-second SPP connection callback used the current manager and stale event address without revalidation after its Binder query. Introduce a separate pending request (not sAddr, which may be null before initial SPP), bound to manager identity, Bluetooth generation and latest target. Coalesce identical pending requests; cancel matching SPP-down even before attachment; check USB/session/client/wireless/enabled before and after query; old completion cannot clear newer work. Preserve existing delay and connection call, no monitor over Binder. Existing recovery/attach paths and public API unchanged. Actual-method fake Handler/Binder regression added to existing receive fixture, including supersession during query, USB takeover, manager replacement, duplicate events and failure/retry. No claim of atomicity between final check and external Binder invocation, no unverified HFP disconnect event interpretation. Fresh CI required. User reports latest vehicle USB absent; CPUL will retain sanitized log dumps for future follow-ups (owner-reported, not yet verified in CPUL). Preserve WCP local/export logs and coordinate against committed companion interfaces; no companion edits. Publication remains held pending vehicle evidence. Next verify CI, review handover/service replacement and callback ownership, then native diagnostic coverage.
+
+# RC9 staged recovery roadmap and transport policy fixtures
+
+Parent 5dee422ac4042e89685fc7aff304c034d5c92c6b and preceding teardown commit fully green (46178735235, 46178639220). Extract existing delayed SPP admission predicate and exercise nine cases in existing host harness. Both pre-query and post-query checks use the same predicate. Fresh CI required; tests cover policy, not Android callback scheduling.
+
+Stages: 1 identity/StartSession implementation green; 2 transport lifecycle recovery (current); 3 regression expansion; 4 native evidence/diagnostic audit; 5 CPU RC12 API v3 compatibility; 6 signed private vehicle-test artifact and checklist; 7 vehicle logs and validation; 8 corrections/publication. Public release held pending vehicle logs. No companion changes.
+
+# RC9 delayed SPP recovery fencing
+
+Fence existing SPP-present recovery with Bluetooth attachment generation, address, enabled state, USB exclusion and active projection checks, including revalidation after the Binder query. No new connection attempts. Parent CI 46178639220 in progress at inspection. Fresh CI and targeted lifecycle fixture outstanding. Publication held until new vehicle logs reviewed; no companion edits.
+
+# RC9 projection teardown attachment recovery
+
+Verified parent 16d790de4047eedf8e376c0b9ae710201360a60d full CI passed 46176606513 including ARM combined initialization fixtures. On wireless projection finalization invalidate stale Bluetooth attachment state before existing detach and SPP-present recovery. This removes the stale sSession gate without adding new Bluetooth connection attempts or interpreting undocumented finalization types. Existing USB and address checks remain. Fresh CI required; actual inactivity causality and user-disconnect behavior require vehicle verification. Publication held pending new logs. No companion edits.
+
 # RC9 ARM harness assembly correction
 
 CI 46171450188 failed at harness line 452 with out-of-range PC-relative fixup in naked entry point. Replace literal-pool stack initialization with ARM immediate MOV (0x01000000 is encodable). No production change. Amend fixture commit; fresh CI required. Publication explicitly held until new vehicle logs reviewed.

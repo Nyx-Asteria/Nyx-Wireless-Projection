@@ -118,7 +118,7 @@ final class Bridge {
             m.registerHfDeviceStatusListener(sBt);
             log("BTCM listener registered");
             BluetoothDevice d = m.IbtcmGetHfpConnectedDevice();
-            if (d != null && isApple(d)) scheduleSppConnect(d.getAddress());
+            if (d != null && isApple(d)) scheduleSppConnect(d.getAddress(), m);
         } catch (Throwable t) {
             error("onBtcmReady", t);
         }
@@ -184,18 +184,56 @@ final class Bridge {
         }
     }
 
+    // Separate pending request from sAddr: the latter denotes the SPP attachment,
+    // and can legitimately be null until the first SPP connection completes.
+    private static final class SppRequest {
+        final String address;
+        final HfDeviceBTCMManager manager;
+        final int generation;
+        SppRequest(String address, HfDeviceBTCMManager manager, int generation) {
+            this.address = address;
+            this.manager = manager;
+            this.generation = generation;
+        }
+    }
+    private static volatile SppRequest pendingSppConnect;
+
+    private static boolean currentSppConnect(SppRequest request) {
+        return pendingSppConnect == request && request.manager == sBtcm
+                && request.generation == btGeneration.get()
+                && !sUsb && !sSession && !sCpClient && !sCpWireless && enabled();
+    }
+
+    private static synchronized void finishSppConnect(SppRequest request) {
+        if (pendingSppConnect == request) pendingSppConnect = null;
+    }
+
     static void scheduleSppConnect(final String addr) {
-        if (addr == null || !enabled() || sUsb || sSession || sCpWireless) return;
+        scheduleSppConnect(addr, sBtcm);
+    }
+
+    private static synchronized void scheduleSppConnect(final String addr, final HfDeviceBTCMManager manager) {
+        if (addr == null || manager == null || manager != sBtcm
+                || !enabled() || sUsb || sSession || sCpClient || sCpWireless) return;
+        SppRequest pending = pendingSppConnect;
+        if (pending != null && addr.equals(pending.address) && currentSppConnect(pending)) return;
+        final SppRequest request = new SppRequest(addr, manager, btGeneration.get());
+        pendingSppConnect = request;
         handler().postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
-                    HfDeviceBTCMManager m = sBtcm;
-                    if (m == null || sUsb || sSession || sCpWireless || !enabled()) return;
-                    if (m.IbtcmIsSppConnectedDevice(addr)) log("SPP already up for " + addr);
-                    else log("IbtcmSppConnect(" + addr + ") = " + m.IbtcmSppConnect(addr));
+                    if (!currentSppConnect(request)) return;
+                    boolean connected = manager.IbtcmIsSppConnectedDevice(addr);
+                    // The query may block or invoke callbacks. Revalidate before
+                    // issuing a connection, without holding a monitor over Binder.
+                    if (!currentSppConnect(request)) return;
+                    if (connected) log("SPP already up for " + addr);
+                    else log("IbtcmSppConnect(" + addr + ") = " + manager.IbtcmSppConnect(addr));
                 } catch (Throwable t) {
                     error("sppConnect", t);
+                } finally {
+                    finishSppConnect(request);
                 }
             }
         }, SPP_CONNECT_DELAY_MS);
@@ -263,15 +301,24 @@ final class Bridge {
         });
     }
 
+    static synchronized void recoverExistingSpp(String addr, int generation) {
+        if (!AttachGeneration.recoverable(generation, btGeneration.get(), addr, sAddr,
+                sUsb, sSession, sCpClient, sCpWireless, enabled())) return;
+        onSppUp(addr);
+    }
+
     static void onUsbGone() {
         final String addr = sAddr;
-        if (addr == null || sSession) return;
+        final int generation = btGeneration.get();
+        if (addr == null || sSession || sCpClient || sCpWireless || sUsb || !enabled()) return;
         handler().postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
                     HfDeviceBTCMManager m = sBtcm;
-                    if (m != null && !sUsb && !sSession && addr.equals(sAddr) && m.IbtcmIsSppConnectedDevice(addr)) onSppUp(addr);
+                    if (!AttachGeneration.recoverable(generation, btGeneration.get(), addr, sAddr,
+                            sUsb, sSession, sCpClient, sCpWireless, enabled())) return;
+                    if (m != null && m.IbtcmIsSppConnectedDevice(addr)) recoverExistingSpp(addr, generation);
                 } catch (Throwable t) {
                     error("onUsbGone", t);
                 }
@@ -372,6 +419,13 @@ final class Bridge {
             synchronized (sPendingIn) {
                 sCpClient = false;
                 resetReceive();
+            }
+            if (client || wireless) {
+                // The old Bluetooth attachment belongs to the ended projection.
+                // Invalidate queued attach work before scheduling the existing
+                // SPP-present recovery; do not initiate a new Bluetooth connection.
+                invalidateBtAttach();
+                log("CarPlay teardown: Bluetooth attachment invalidated");
             }
             if (client) sendDetach();
             if (client || wireless) onUsbGone();
@@ -711,7 +765,10 @@ final class Bridge {
     }
 
     static synchronized void onSppDown(String addr) {
-        if (addr == null || !addr.equals(sAddr)) return;
+        if (addr == null) return;
+        SppRequest pending = pendingSppConnect;
+        if (pending != null && addr.equals(pending.address)) pendingSppConnect = null;
+        if (!addr.equals(sAddr)) return;
         btGeneration.incrementAndGet();
         if (sCpWireless) {
             sSession = false;
