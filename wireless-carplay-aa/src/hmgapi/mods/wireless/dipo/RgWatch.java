@@ -73,8 +73,11 @@ final class RgWatch {
      * every other ready; linkUp: the signal is surely comp 5's (its link is up)
      */
     static void ready(Reattach r, RgWatch w, String how, boolean linkUp) {
-        boolean reattach = r != null && r.ready(how);
-        if (w != null && (reattach || linkUp)) w.ready(!reattach);
+        // Generic identification notifications can belong to component 4.
+        // Even a waiting re-attach cannot turn ambiguous evidence into success.
+        if (!linkUp) return;
+        boolean reattach = r != null && r.readyFromBoundService(how);
+        if (w != null) w.ready(!reattach);
     }
 
     /** the bridge handed iAP2 over to the CarPlay channel (a new CarPlay session) */

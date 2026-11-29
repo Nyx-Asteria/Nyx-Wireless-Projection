@@ -132,17 +132,48 @@ final class Bridge {
     static void onIap2Bound(IIap2Service s) {
         if (s == null) return;
         try {
-            replaceReceiveService(s);
-            synchronized (Bridge.class) {
-                if (sTx == null) sTx = new TxListener();
+            final TxListener listener;
+            synchronized (sPendingIn) {
+                replaceReceiveService(s);
+                if (sTx == null || sTx.service != s) sTx = new TxListener(s);
+                listener = sTx;
             }
             Iap2ListenerInfo info = new Iap2ListenerInfo();
             info.onSetSupportType(LISTENER_EXTERNAL_BT_TRANSPORT | LISTENER_EXTERNAL_CARPLAY_TRANSPORT);
             info.onSetListenerName("EV6_CPWL_BT");
-            log("Iap2SvcInit(EV6_CPWL_BT, 0xc00) = " + s.Iap2SvcInit(sTx, info));
-            flushPending();
+            log("Iap2SvcInit(EV6_CPWL_BT, 0xc00) = " + s.Iap2SvcInit(listener, info));
+            if (currentTxListener(listener)) {
+                flushPending();
+                if (currentTxListener(listener) && sCpClient && !sUsb && enabled()) sReattach.serviceRestored();
+            }
         } catch (Throwable t) {
             error("onIap2Bound", t);
+        }
+    }
+
+    // ServiceConnection reports loss independently of the component callbacks.
+    // Invalidate the old receive generation immediately, not only on rebind.
+    static void onIap2Gone(IIap2Service expected) {
+        final boolean client;
+        synchronized (sPendingIn) {
+            if (expected == null || sIap2 != expected) return;
+            sIap2 = null;
+            sTx = null;
+            resetReceive();
+            client = sCpClient && !sUsb;
+            if (client) attachGeneration.advance();
+        }
+        if (client && sCpClient && !sUsb) {
+            sReattach.serviceLost();
+            Dipo.rgLinkDown("iAP2 service lost");
+            sCpTx.reset("iAP2 service lost", false);
+        }
+        log("iAP2 service lost: receive generation invalidated");
+    }
+
+    private static boolean currentTxListener(TxListener listener) {
+        synchronized (sPendingIn) {
+            return listener == sTx && listener.service == sIap2;
         }
     }
 
@@ -695,13 +726,14 @@ final class Bridge {
      * route guidance 1 s later); any other ready (the first handover) has RgWatch ask 1 s later. One ask per ready.
      */
     static void comp5Ready(String how, boolean linkUp) {
+        if (sIap2 == null || !sCpClient || sUsb) return;
         RgWatch.ready(sReattach, Dipo.rgWatch, how, linkUp);
     }
 
     /** Reattach's host: ask for the CarPlay channel's session again, as startCpClient did */
     static void reattachCpClient(final int attempt) {
-        if (!sCpClient || sUsb) {
-            log("re-attach #" + attempt + " skipped (cpClient=" + sCpClient + " usb=" + sUsb + ")");
+        if (!sCpClient || sUsb || sIap2 == null) {
+            log("re-attach #" + attempt + " skipped (cpClient=" + sCpClient + " usb=" + sUsb + " service=" + (sIap2 != null) + ")");
             return;
         }
         resetReceive();
@@ -721,7 +753,7 @@ final class Bridge {
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                     i.putExtra("component", COMPONENT_CARPLAY_CLIENT);
                     i.putExtra("serial", addr);
-                    if (!currentAttach(generation)) return;
+                    if (!currentAttach(generation) || sIap2 == null) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested again (re-attach #" + attempt + ")");
                 } catch (Throwable t) {
@@ -901,39 +933,48 @@ final class Bridge {
 
     /** the iAP2 server's side: USB and CarPlay-channel sessions, and transport data to send */
     static final class TxListener extends IIap2Listener.Stub {
+        final IIap2Service service;
+        TxListener(IIap2Service service) { this.service = service; }
+
         @Override
         public void connected(int component, String serial) {
-            log("iAP2 connected comp=" + component);
-            // what DiPO keeps as the current device (setCurrentIapDeviceName): a Bluetooth address is the notice's key
-            if ((component == COMPONENT_USB || component == COMPONENT_BT_CARPLAY) && serial != null && serial.contains(":")) sLastBtId = serial;
-            if (component == COMPONENT_USB) {
-                synchronized (sPendingIn) {
+            final long generation;
+            synchronized (sPendingIn) {
+                if (!currentTxListener(this)) return;
+                // DiPO's current device notice uses the Bluetooth address.
+                if ((component == COMPONENT_USB || component == COMPONENT_BT_CARPLAY) && serial != null && serial.contains(":")) sLastBtId = serial;
+                if (component == COMPONENT_USB) {
                     sUsb = true;
                     resetReceive();
                 }
-                invalidateBtAttach();
+                generation = rxGeneration;
             }
-            else if (component == COMPONENT_CARPLAY_CLIENT) {
-                final long generation;
-                synchronized (sPendingIn) { generation = rxGeneration; }
+            log("iAP2 connected comp=" + component);
+            if (component == COMPONENT_USB) {
+                if (currentTxListener(this)) invalidateBtAttach();
+            } else if (component == COMPONENT_CARPLAY_CLIENT) {
                 if (!onCpClientConnected(generation)) {
                     log("Ignoring CarPlay-channel connected callback outside active wireless handover");
                     return;
                 }
-                sReattach.connected();
+                if (currentTxListener(this)) sReattach.connected();
             }
         }
 
         @Override
         public void disconnected(int component) {
+            synchronized (sPendingIn) {
+                if (!currentTxListener(this)) return;
+                if (component == COMPONENT_USB) sUsb = false;
+                else if (component == COMPONENT_CARPLAY_CLIENT) sCpConnected = false;
+            }
             log("iAP2 disconnected comp=" + component);
+            if (!currentTxListener(this)) return;
             if (component == COMPONENT_USB) {
-                sUsb = false;
                 onUsbGone();
             } else if (component == COMPONENT_BT_CARPLAY) {
                 invalidateBtAttach();
             } else if (component == COMPONENT_CARPLAY_CLIENT) {
-                sCpConnected = false;
                 if (sCpClient && !sUsb) Dipo.rgLinkDown("iAP2 disconnected comp=5");
                 if (sCpClient && !sUsb && sReattach.active() && !sReattach.busy()) sReattach.lost("iAP2 disconnected comp=5");
             }
@@ -941,15 +982,17 @@ final class Bridge {
 
         @Override
         public void notify(int what, int a1, int a2, Iap2NotiMsg msg) {
-            if ((what != NOTI_BT_TRANSPORT_DATA && what != NOTI_CARPLAY_CLIENT_TRANSPORT_DATA) || msg == null) return;
+            if ((what != NOTI_BT_TRANSPORT_DATA && what != NOTI_CARPLAY_CLIENT_TRANSPORT_DATA) || msg == null || !currentTxListener(this)) return;
             try {
                 Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
                 if (g == null) return;
                 for (int k = 0; k < g.getItemCnt(); k++) {
                     Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
                     if (it == null || it.getItemParamType() != OBJ_BLOB) continue;
-                    if (what == NOTI_CARPLAY_CLIENT_TRANSPORT_DATA) writeCp(it.getItemByteArray());
-                    else writeSpp(it.getItemByteArray());
+                    byte[] data = it.getItemByteArray();
+                    if (!currentTxListener(this)) return;
+                    if (what == NOTI_CARPLAY_CLIENT_TRANSPORT_DATA) writeCp(data);
+                    else writeSpp(data);
                 }
             } catch (Throwable t) {
                 error("notify", t);

@@ -147,7 +147,9 @@ public final class Dipo {
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
+                IIap2Service previous = iap2;
                 iap2 = null;
+                if (bridge) Bridge.onIap2Gone(previous);
                 log("DiPO: iAP2 server gone");
             }
         }, Context.BIND_AUTO_CREATE);
