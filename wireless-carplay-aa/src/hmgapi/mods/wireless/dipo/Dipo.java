@@ -141,6 +141,7 @@ public final class Dipo {
             public void onServiceConnected(ComponentName name, IBinder b) {
                 IIap2Service s = IIap2Service.Stub.asInterface(b);
                 iap2 = s;
+                if (startup != null) startup.checkpoint("DiPO: iAP2 service bound");
                 if (tbt) registerRouteGuidance(s);
                 if (bridge) Bridge.onIap2Bound(s);
             }
@@ -149,6 +150,7 @@ public final class Dipo {
             public void onServiceDisconnected(ComponentName name) {
                 IIap2Service previous = iap2;
                 iap2 = null;
+                if (startup != null) startup.error("DiPO: iAP2 service disconnected");
                 if (bridge) Bridge.onIap2Gone(previous);
                 log("DiPO: iAP2 server gone");
             }
@@ -163,7 +165,7 @@ public final class Dipo {
      * No sleep, network operation, reconnect, or retry is performed here.
      */
     private static void journalEvent(String action,String detail) {
-        if(startup!=null)startup.record("MILESTONE "+action+" "+detail);
+        if(startup!=null)startup.checkpoint("MILESTONE "+action+" "+detail);
         if (journal != null) {
             // The legacy journal now carries native capture lifecycle only.
             // Its marker protocol is still consumed by the root collector.

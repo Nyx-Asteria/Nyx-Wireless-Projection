@@ -36,7 +36,7 @@ public class StartupExportTest {
     for(String name:new String[]{"startup-dipo","startup-iap2"}){
        StartupRecording recorder=new StartupRecording(new Context(root),name);
        File spool=new File(root,name);
-       recorder.record("pre-projection receiver readiness");
+       recorder.checkpoint("pre-projection receiver readiness");
        recorder.error("application transport failure");
        recorder.record("psk=PRIVATE_TEST_VALUE");
        recorder.rotate();
@@ -48,14 +48,32 @@ public class StartupExportTest {
        SessionExporter.exportBundles(spool,dest,()->{});
        check(new File(dest,source.getName()+"/COMPLETE.txt").isFile(),"verified USB completion missing");
        check(SessionExporter.verifiedBundleMarker(source),"source marker missing");
-       recorder.record("second failed negotiation");
+       String firstSummary=read(new File(source,"summary.txt"));
+       recorder.checkpoint("second failed negotiation");
        recorder.rotate();
-       waitFinal(spool,2);
+       File second=waitFinal(spool,2);
+       String secondSummary=read(new File(second,"summary.txt"));
+       String epoch=firstSummary.split("process_epoch=")[1].split(" ")[0];
+       check(secondSummary.contains("process_epoch="+epoch+" "),"segments must share process epoch");
+       check(secondSummary.contains("monotonic_ms="),"monotonic checkpoint metadata");
        SessionExporter.exportBundles(spool,dest,()->{});
        File[] exported=dest.listFiles(File::isDirectory);
        check(exported!=null && exported.length==2,"second failed attempt not exported");
     }
-    System.out.println("RC8 startup checkpoints and verified export without projection passed");
+    // An unfinished segment from a previous process is recovered without claiming a crash.
+    File interrupted=new File(root,"restart-spool/2026-11-28_12-00-00_session-1_00000000-0000-0000-0000-000000000001.open");
+    check(interrupted.mkdirs(),"create interrupted segment");
+    Files.write(new File(interrupted,"session.log").toPath(),"prior process milestone\\n".getBytes("UTF-8"));
+    Files.write(new File(interrupted,"summary.txt").toPath(),"process_epoch=previous\\n".getBytes("UTF-8"));
+    StartupRecording next=new StartupRecording(new Context(root),"restart-spool");
+    next.checkpoint("replacement process started");next.rotate();
+    waitFinal(interrupted.getParentFile(),2);
+    File recovered=new File(interrupted.getParentFile(),interrupted.getName().replace(".open",""));
+    check(read(new File(recovered,"summary.txt")).contains("termination=unknown; recovered unfinished session"),"no invented crash cause");
+    check(read(new File(recovered,"session.log")).contains("prior process milestone"),"prior process evidence survives");
+    SessionExporter.exportBundles(interrupted.getParentFile(),new File(root,"usb/restart-spool"),()->{});
+    check(SessionExporter.verifiedBundleMarker(recovered),"interrupted process exported");
+    System.out.println("Startup checkpoints, restart recovery and verified export without projection passed");
  }
 }"""
 }

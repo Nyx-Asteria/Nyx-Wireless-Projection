@@ -42,7 +42,11 @@ final class SessionRecording {
     }
     synchronized void record(String message) { record(SessionLogPolicy.Level.INFO,message); }
     synchronized void error(String message) { record(SessionLogPolicy.Level.ERROR,message); }
-    private void record(SessionLogPolicy.Level level,String message) {
+    synchronized void checkpoint(String message,boolean error) {
+        record(error?SessionLogPolicy.Level.ERROR:SessionLogPolicy.Level.INFO,message,true);
+    }
+    private void record(SessionLogPolicy.Level level,String message) { record(level,message,false); }
+    private void record(SessionLogPolicy.Level level,String message,boolean checkpoint) {
         SessionLogPolicy.Category category=category(message);
         if(!active){
             if(!focused){
@@ -52,7 +56,8 @@ final class SessionRecording {
             return;
         }
         String safe=policy.accept(level,category,message,SystemClock.elapsedRealtime());
-        writer.record(generation,level,category,safe);
+        if(checkpoint)writer.checkpoint(generation,level,category,safe);
+        else writer.record(generation,level,category,safe);
     }
     synchronized void end(String reason) {
         if(!active)return;

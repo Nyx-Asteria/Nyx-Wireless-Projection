@@ -67,6 +67,7 @@ static int mutex(void *p){(void)p;return 0;}
 static int protect_fail;
 static int protect(void *p,u32 n,int flags){(void)p;(void)n;(void)flags;return protect_fail;}
 static int mutex_fail(void *p){(void)p;return 1;}
+static int mutex_disarm(void *p){(void)p;__atomic_store_n(&configured,0,__ATOMIC_RELEASE);return 0;}
 static u32 fixture_fallback_calls;
 static u32 fallback_build(u32 h,u32 s,u32 a,u32 b,u32 cmd,void *table,u32 count,const char *name,Lookup lookup){
     (void)h;(void)s;(void)a;(void)b;(void)name;
@@ -194,7 +195,9 @@ int test_main(void){
     // Unsupported stock table size must retain stock values, not inject
     // the configured theme through the lookup wrapper.
     identity_seen=0;stock_wireless_count=WIRELESS_MAX+1;
+    u32 rejected_tables=diag[12];
     children=identity_children(24,13,&child_count,0,&more);
+    if(diag[12]!=rejected_tables+1 || Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,22)!=(jint)diag[12])FAIL_CHECK();
     if(children!=stock_wireless || child_count!=WIRELESS_MAX+1 || theme_children_active!=-1
        || wireless_value(6,10,&child_count,0,&more)!=&value || (identity_seen&2))FAIL_CHECK();
     // Preserve the actual OEM root callback and metadata on fallback.
@@ -350,15 +353,28 @@ int test_main(void){
     if(configure("Kia K5",6,0,-1,0,-1,0,"THEME1:985:19.0",15,1)!=0 || has_ev)FAIL_CHECK();
     status_table=stock_status;
     // Diagnostic counters distinguish matching builds from bypass and lock failure.
-    u32 calls=diag[0], bypass=diag[1], admitted=diag[3], locks=diag[2];
+    u32 calls=diag[0], bypass=diag[1], admitted=diag[3], locks=diag[2], wrong_count=diag[10];
     raw_builder=fallback_build;
     identity_builder(0,0,0,0,0x1d01,root,23,"identity",root_values);
-    if(diag[0]!=calls+1 || diag[1]!=bypass+1 || diag[3]!=admitted)FAIL_CHECK();
+    if(diag[0]!=calls+1 || diag[1]!=bypass+1 || diag[3]!=admitted || diag[10]!=wrong_count+1)FAIL_CHECK();
     if(Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,10)!=(jint)diag[0])FAIL_CHECK();
     // A busy or failed identity lock cannot prevent stock identification.
     raw_builder=fallback_build;lock_mutex=mutex_fail;
     if(identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values)!=23 || fixture_fallback_calls!=1 || diag[2]!=locks+1)FAIL_CHECK();
-    raw_builder=build;lock_mutex=mutex;
+    lock_mutex=mutex;
+    u32 wrong_table=diag[9],unarmed=diag[8];
+    identity_builder(0,0,0,0,0x1d01,root+1,24,"identity",root_values);
+    if(diag[9]!=wrong_table+1)FAIL_CHECK();
+    __atomic_store_n(&configured,0,__ATOMIC_RELEASE);
+    identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
+    if(diag[8]!=unarmed+1 || diag[3]!=admitted)FAIL_CHECK();
+    __atomic_store_n(&configured,1,__ATOMIC_RELEASE);
+    u32 disarmed=diag[11];
+    lock_mutex=mutex_disarm;
+    if(identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values)!=23
+       || diag[11]!=disarmed+1 || diag[3]!=admitted)FAIL_CHECK();
+    lock_mutex=mutex;__atomic_store_n(&configured,1,__ATOMIC_RELEASE);
+    raw_builder=build;
     // Ambiguous capability tables must not arm the optional session handler.
     static StartHandler fixture_handlers[34];
     static const unsigned char valid_empty[]={0x40,0x40,0,6,0x43,1};
@@ -380,26 +396,30 @@ int test_main(void){
     // Malformed optional payload must retain identity but clear previous payload.
     if(configure_with_start("",0,-1,-1,0,-1,0,"THEME1:985:19.0",15,1,invalid,sizeof(invalid))!=1
        || !configured || !has_theme || start_len)FAIL_CHECK();
+    if(Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,25)!=-12)FAIL_CHECK();
     // An ambiguous OEM capability table must also retain identity-only fallback.
     root[5]=root[3];
     if(configure_with_start("",0,-1,-1,0,-1,0,"THEME1:985:19.0",15,1,valid_empty,sizeof(valid_empty))!=1
        || !configured || start_len)FAIL_CHECK();
+    if(Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,25)!=-20)FAIL_CHECK();
     root[5]=(Param){0};
     if(configure_with_start("",0,-1,-1,0,-1,0,"THEME1:985:19.0",15,1,valid_empty,sizeof(valid_empty))!=0
        || start_len!=sizeof(valid_empty))FAIL_CHECK();
+    if(Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,25)!=0)FAIL_CHECK();
     start_clear_locked();
     // Exercise both wrapped callbacks through a real matching builder.
     root[3]=parameter(6,12);root[3].length=(u32)fixture_blob;
     root[4]=parameter(7,12);root[4].length=(u32)fixture_blob;
     raw_builder=capability_build;start_len=6;
+    u32 incomplete_identity=diag[13],incomplete_capabilities=diag[14],builder_failures=diag[6];
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
-    if(start_capability_built!=3)FAIL_CHECK();
+    if(start_capability_built!=3 || diag[13]!=incomplete_identity+1 || diag[14]!=incomplete_capabilities)FAIL_CHECK();
     fixture_builder_success=0;
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
-    if(start_capability_built)FAIL_CHECK();
+    if(start_capability_built || diag[6]!=builder_failures+1 || diag[13]!=incomplete_identity+1 || diag[14]!=incomplete_capabilities)FAIL_CHECK();
     fixture_builder_success=1;fixture_builder_sizing_only=1;
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
-    if(start_capability_built)FAIL_CHECK();
+    if(start_capability_built || diag[13]!=incomplete_identity+2 || diag[14]!=incomplete_capabilities+1)FAIL_CHECK();
     root[3].used=root[4].used=0;root[3].length=root[4].length=0;
     raw_builder=build;
     // Coherent JNI snapshot includes the actual native payload state.

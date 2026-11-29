@@ -12,6 +12,7 @@ final class IdentityInstaller {
     private static boolean loaded;
     private static volatile hmgapi.mods.wireless.dipo.StartupRecording startup;
     private static void log(ModContext mod,String message){ mod.log(message); if(startup!=null) startup.record(message); }
+    private static void checkpoint(ModContext mod,String message){ mod.log(message); if(startup!=null) startup.checkpoint(message); }
     private static boolean groupsWanted(ModContext mod, IdentityRegistry registry){ return mod.enabled() && (mod.settingBoolean("rc7_force_vehicle_groups",false) || registry.vehicle()!=null); }
     private static volatile boolean armed;
     private static boolean suspended, shutdownPending;
@@ -30,7 +31,7 @@ final class IdentityInstaller {
     static void install(final ModContext mod, final LoadedApp app, IdentityRegistry registry) {
         final IdentityRegistry contributions = registry;
         if(app.context!=null && startup==null)try { startup=new hmgapi.mods.wireless.dipo.StartupRecording(app.context,"wcp-iap2-startup-bundles"); }catch(Throwable t){mod.error("RC8 iAP2 startup recorder unavailable",t);}
-        log(mod,"RC8 iAP2 identity installer entering");
+        checkpoint(mod,"iAP2 identity installer entering");
         registry.onChange(new Runnable() {
             @Override public void run() {
                 try {
@@ -73,8 +74,12 @@ final class IdentityInstaller {
                 : "CarPlay identification: waiting for iAP2 native initialization");
         mod.hook(app.classLoader, "iap2.service.receive_connect", new MethodHook() {
             @Override protected void beforeHookedMethod(Param p) {
-                if (p.args.length != 1 || !(p.args[0] instanceof Integer) || ((Integer)p.args[0]) != 4) return;
-                log(mod,"MILESTONE iAP2 component 4 pre-connect enter");
+                if (p.args.length != 1 || !(p.args[0] instanceof Integer)) return;
+                int component=(Integer)p.args[0];
+                if(component!=4 && component!=5)return;
+                checkpoint(mod,"MILESTONE iAP2 component "+component+" pre-connect enter");
+                // Component 5 is observation-only: retain component 4's preparation ownership.
+                if(component!=4)return;
                 try {
                     if (needsApply(contributions)) apply(mod, app, contributions);
                     refreshStart(mod, app, contributions);
@@ -85,8 +90,10 @@ final class IdentityInstaller {
                 catch (Throwable t) { failure(mod, "CarPlay stock vehicle groups before connect", t); }
             }
             @Override protected void afterHookedMethod(Param p){
-                if(p.args.length!=1 || !Integer.valueOf(4).equals(p.args[0]))return;
-                log(mod,"MILESTONE iAP2 component 4 pre-connect "+(p.hasThrowable()?"threw":"returned"));
+                if(p.args.length!=1 || !(p.args[0] instanceof Integer))return;
+                int component=(Integer)p.args[0];
+                if(component!=4 && component!=5)return;
+                checkpoint(mod,"MILESTONE iAP2 component "+component+" pre-connect "+(p.hasThrowable()?"threw":"returned"));
             }
         });
         watchStart(mod, app, registry);
@@ -141,8 +148,11 @@ final class IdentityInstaller {
                 catch(Throwable error){notice(mod,"initial preparation unavailable; stock startup retained");}
             }
             if(!registry.report(snapshot.generation,CarPlayIdentification.Readiness.PREPARED,"validated native inputs")) return;
+            checkpoint(mod,"MILESTONE native identity configure enter generation="+snapshot.generation
+                    +" vehicle="+(vehicle!=null)+" theme="+(theme!=null)+" initial extension="+(initialStart!=null));
             int rc = NativeIdentity.configure(name, vehicle == null ? -1 : vehicle.engineType,
                     dcType, dcPower, acType, acPower, themeId, true, initialStart); // RC6 verified full-tuple identity format
+            checkpoint(mod,"MILESTONE native identity configure returned rc="+rc+" generation="+snapshot.generation);
             if (rc != 0 && rc != 1) throw new NativeFailure(rc);
             if(!registry.report(snapshot.generation,CarPlayIdentification.Readiness.ARMED,"native configure succeeded")) {
                 shutdownPending=true;finishShutdown(mod);return;
@@ -302,8 +312,12 @@ final class IdentityInstaller {
                                     +" bypass="+NativeIdentity.startSessionStatus(11)+" lock failures="+NativeIdentity.startSessionStatus(12)
                                     +" admitted="+NativeIdentity.startSessionStatus(13)+" theme tables="+NativeIdentity.startSessionStatus(14)
                                     +" theme lookups="+NativeIdentity.startSessionStatus(15)+" builder failures="+NativeIdentity.startSessionStatus(16)
-                                    +" configurations="+NativeIdentity.startSessionStatus(17);
-                                if(!counters.equals(lastBuilderCounters)){log(mod,"RC9 native builder: "+counters);lastBuilderCounters=counters;}
+                                    +" configurations="+NativeIdentity.startSessionStatus(17)
+                                    +" unarmed="+NativeIdentity.startSessionStatus(18)+" wrong table="+NativeIdentity.startSessionStatus(19)
+                                    +" wrong count="+NativeIdentity.startSessionStatus(20)+" disarmed after lock="+NativeIdentity.startSessionStatus(21)
+                                    +" theme table rejected="+NativeIdentity.startSessionStatus(22)+" incomplete identity="+NativeIdentity.startSessionStatus(23)
+                                    +" incomplete capabilities="+NativeIdentity.startSessionStatus(24)+" last combined optional rc="+NativeIdentity.startSessionStatus(25);
+                                if(!counters.equals(lastBuilderCounters)){checkpoint(mod,"RC9 native builder: "+counters);lastBuilderCounters=counters;}
                                 int observed=NativeIdentity.negotiationEvidence();
                                 if(armed && observed>=0 && registry.identityStatus().readiness==CarPlayIdentification.Readiness.ARMED
                                         && (observed&64)!=0
