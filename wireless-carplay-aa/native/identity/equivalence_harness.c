@@ -195,7 +195,7 @@ int test_main(void){
     // the configured theme through the lookup wrapper.
     identity_seen=0;stock_wireless_count=WIRELESS_MAX+1;
     children=identity_children(24,13,&child_count,0,&more);
-    if(children!=stock_wireless || child_count!=WIRELESS_MAX+1 || theme_children_active
+    if(children!=stock_wireless || child_count!=WIRELESS_MAX+1 || theme_children_active!=-1
        || wireless_value(6,10,&child_count,0,&more)!=&value || (identity_seen&2))FAIL_CHECK();
     // Preserve the actual OEM root callback and metadata on fallback.
     build_lookup=alternate_root;
@@ -218,6 +218,9 @@ int test_main(void){
     rc7_mode=0;build_lookup=alternate_root;identity_seen=0;more=99;
     Lookup legacy=(Lookup)identity_value(24,13,&child_count,0,&more);
     if(legacy!=wireless_value || more!=0)FAIL_CHECK();
+    theme_children_active=0;
+    if(legacy(6,10,&child_count,0,&more)!=theme || !(identity_seen&2))FAIL_CHECK();
+    identity_seen=0;
     children=identity_children(24,13,&child_count,0,&more);
     if(child_count!=4 || children[2].id!=5 || children[3].id!=6
        || legacy(6,10,&child_count,0,&more)!=theme || !(identity_seen&2))FAIL_CHECK();
@@ -225,6 +228,9 @@ int test_main(void){
     stock_wireless_count=4;
     children=identity_children(24,13,&child_count,0,&more);
     if(child_count!=6 || children[4].id!=5 || children[5].id!=6)FAIL_CHECK();
+    stock_wireless_count=WIRELESS_MAX+1;identity_seen=0;
+    children=identity_children(24,13,&child_count,0,&more);
+    if(children!=stock_wireless || legacy(6,10,&child_count,0,&more)!=&value || (identity_seen&2))FAIL_CHECK();
     stock_wireless_count=2;build_lookup=0;rc7_mode=7;
     // Native tuple parser mirrors the Java API, including uint32 bounds.
     if(!theme_tuple_ok("THEME1:985:19.0",sizeof("THEME1:985:19.0")-1)
@@ -269,6 +275,12 @@ int test_main(void){
     if(start_append(fixture_blob,capabilities,8,0,0,0,1)!=6
        || capabilities[4]!=0x43 || capabilities[5]!=1 || start_capability_seen!=1)FAIL_CHECK();
     if(start_append(fixture_blob,capabilities,4,0,0,0,0)!=4)FAIL_CHECK();
+    /* Legacy sizing does not use the probe scratch buffer. */
+    fixture_blob_size=1026;
+    if(start_append(fixture_blob,0,0,0,0,0,1)!=1028 || start_append(fixture_blob,capabilities,8,0,0,0,1)!=1026)FAIL_CHECK();
+    fixture_blob_size=2147483646;
+    if(start_append(fixture_blob,0,0,0,0,0,1)!=2147483646)FAIL_CHECK();
+    fixture_blob_size=4;
     start_clear_locked();rc7_mode=7;
     /* Framing of top-level and nested codec parameters. */
     static const unsigned char framed[]={0,9,0,1,0,5,0,0,'S',0,4,0,99};
@@ -337,9 +349,15 @@ int test_main(void){
     if(configure("Kia EV6",7,2,0,235000,2,10900,"",0,0)!=-24)FAIL_CHECK();
     if(configure("Kia K5",6,0,-1,0,-1,0,"THEME1:985:19.0",15,1)!=0 || has_ev)FAIL_CHECK();
     status_table=stock_status;
+    // Diagnostic counters distinguish matching builds from bypass and lock failure.
+    u32 calls=diag[0], bypass=diag[1], admitted=diag[3], locks=diag[2];
+    raw_builder=fallback_build;
+    identity_builder(0,0,0,0,0x1d01,root,23,"identity",root_values);
+    if(diag[0]!=calls+1 || diag[1]!=bypass+1 || diag[3]!=admitted)FAIL_CHECK();
+    if(Java_hmgapi_mods_wireless_NativeIdentity_startSessionStatus(0,0,10)!=(jint)diag[0])FAIL_CHECK();
     // A busy or failed identity lock cannot prevent stock identification.
     raw_builder=fallback_build;lock_mutex=mutex_fail;
-    if(identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values)!=23 || fixture_fallback_calls!=1)FAIL_CHECK();
+    if(identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values)!=23 || fixture_fallback_calls!=1 || diag[2]!=locks+1)FAIL_CHECK();
     raw_builder=build;lock_mutex=mutex;
     // Ambiguous capability tables must not arm the optional session handler.
     static StartHandler fixture_handlers[34];
