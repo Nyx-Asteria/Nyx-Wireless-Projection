@@ -30,7 +30,7 @@ final class IdentityInstaller {
 
     static void install(final ModContext mod, final LoadedApp app, IdentityRegistry registry) {
         final IdentityRegistry contributions = registry;
-        if(app.context!=null && startup==null)try { startup=new hmgapi.mods.wireless.dipo.StartupRecording(app.context,"wcp-iap2-startup-bundles"); }catch(Throwable t){mod.error("RC8 iAP2 startup recorder unavailable",t);}
+        if(app.context!=null && startup==null)try { startup=new hmgapi.mods.wireless.dipo.StartupRecording(app.context,"wcp-iap2-startup-bundles"); }catch(Throwable t){mod.error("RC9 iAP2 startup recorder unavailable",t);}
         checkpoint(mod,"iAP2 identity installer entering");
         registry.onChange(new Runnable() {
             @Override public void run() {
@@ -137,7 +137,7 @@ final class IdentityInstaller {
                 |(mod.settingBoolean("rc7_theme_replace",false)?2:0)
                 |(mod.settingBoolean("rc7_capability_probe",false)?4:0);
             NativeIdentity.compatibilityMode(mode); loaded = true;
-            log(mod,"RC8 native RC7 opt-in bits="+mode);
+            log(mod,"RC9 native RC7 opt-in bits="+mode);
         }
         try {
             byte[] name = vehicle == null ? new byte[0] : vehicle.displayName.getBytes("UTF-8");

@@ -101,7 +101,7 @@ public final class Dipo {
     public static void start(ModContext m, LoadedApp a) {
         mod = m;
         app = a;
-        if(a.context!=null && startup==null)try{startup=new StartupRecording(a.context,"wcp-startup-bundles");}catch(Throwable t){m.error("RC8 DiPO startup recorder unavailable",t);}
+        if(a.context!=null && startup==null)try{startup=new StartupRecording(a.context,"wcp-startup-bundles");}catch(Throwable t){m.error("RC9 DiPO startup recorder unavailable",t);}
         if (a.context != null && recording == null && m.settingBoolean("rc7_directory_recorder",false)) {
             try { recording = new SessionRecording(a.context, "wcp-session-bundles", false); }
             catch (Throwable t) { m.error("Directory session recorder unavailable", t); }
@@ -115,7 +115,7 @@ public final class Dipo {
         nowPlaying = bridge;
         CarPlayLog.on = m.settingBoolean("carplay_log", false);
         CarPlayLog.apply("start");
-        log("RC8 DiPO initialization bridge="+bridge+" directoryRecorder="+(recording!=null));
+        log("RC9 DiPO initialization bridge="+bridge+" directoryRecorder="+(recording!=null));
         try { installSessionJournal(m, a); }
         catch (Throwable t) { m.error("CarPlay session journal hook unavailable", t); }
         // the CarPlay libraries, patched in memory once DiPO loads them (files stay stock)

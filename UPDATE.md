@@ -1,6 +1,6 @@
-# WCP update guide — 2.2.1-rc.6 (development candidate)
+# WCP update guide — 2.2.1-rc.9 (development candidate)
 
-Current K5 test baseline: US DL322 260507, HMG-API >=1.1.0-rc.10 for this candidate. RC6 is not yet published.
+Current K5 test baseline: US DL322 260507, HMG-API >=1.1.0-rc.10 for this candidate. RC9 is not yet published. Use the [RC9 parked vehicle-test guide](docs/rc9-vehicle-testing.md) for the candidate validation sequence.
 
 ## Update
 - Keep the known-good ZIP and record installed versions. Download the fork's signed package from its [releases](https://github.com/Nyx-Asteria/hmgapi-wireless-cp-aa/releases).

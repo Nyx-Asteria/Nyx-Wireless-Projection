@@ -1,6 +1,6 @@
 # RC9 parked vehicle-test plan (preparation, not release authorization)
 
-Target: WCP 2.2.1-rc.9, Kia K5 DL322 USA 260507, HMG-API >=1.1.0-rc.10, existing working Nemesis/hotspot configuration. Source development manifest remains RC8 until candidate packaging. Run only with a permanent-author-signed candidate and exact companion pins; CI disposable keys are not installable updates over the permanent author. This plan does not claim any RC9 vehicle pass.
+Target: WCP 2.2.1-rc.9, Kia K5 DL322 USA 260507, HMG-API >=1.1.0-rc.10, existing working Nemesis/hotspot configuration. The rc9-final candidate manifest is RC9; the preserved rc9-recovery branch remains RC8. Run only with a permanent-author-signed candidate and exact companion pins; CI disposable keys are not installable updates over the permanent author. This plan does not claim any RC9 vehicle pass.
 
 ## Preflight and rollback
 

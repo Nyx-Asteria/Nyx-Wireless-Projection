@@ -1,6 +1,6 @@
 # Wireless CarPlay + Android Auto for HMG-API
 
-This fork's RC6 development focuses on wireless CarPlay on compatible Gen5W head units through the car's own Wi-Fi hotspot. Existing Android Auto code is retained but is not newly validated. The mod also brings experimental phone navigation (turn-by-turn) to the instrument
+This fork's RC9 recovery candidate focuses on wireless CarPlay on compatible Gen5W head units through the car's own Wi-Fi hotspot. Existing Android Auto code is retained but is not newly validated. The mod also brings experimental phone navigation (turn-by-turn) to the instrument
 cluster and head-up display (HUD) on compatible hardware and firmware.
 
 [Download the mod](https://github.com/Nyx-Asteria/hmgapi-wireless-cp-aa/releases) ·
@@ -29,7 +29,7 @@ For the full list of model codes and firmware the installer accepts, see
 
 ## Install and connect
 
-1. Install or update HMG-API. The unpublished fork candidate **2.2.1-rc.6** requires **HMG-API
+1. Install or update HMG-API. The unpublished fork candidate **2.2.1-rc.9** requires **HMG-API
    1.1.0-rc.10 or newer**. For released packages, consult their release notes. [HMG-API installation guide](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API)
 2. Download `wireless-carplay-aa-<version>.zip` and copy it, still zipped, into
    `HMGAPI/updates/` on a USB stick. [Mod releases](https://github.com/Nyx-Asteria/hmgapi-wireless-cp-aa/releases)
