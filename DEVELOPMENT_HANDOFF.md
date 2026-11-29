@@ -1,3 +1,23 @@
+# RC9 ARM harness assembly correction
+
+CI 46171450188 failed at harness line 452 with out-of-range PC-relative fixup in naked entry point. Replace literal-pool stack initialization with ARM immediate MOV (0x01000000 is encodable). No production change. Amend fixture commit; fresh CI required. Publication explicitly held until new vehicle logs reviewed.
+
+# RC9 corrected ancestry
+
+Native wrapper compilation fix incorporated into atomic implementation parent 23aa4525a49decea283cd3a9d3b7684bb9244b65. Both prior runs failed unused-function compilation; fresh CI required.
+
+# RC9 combined publication regression fixtures
+
+Parent 7d59ccf9e34915e7543fc340ce463407045666a7 CI 46171120755 in progress at inspection. Add ARM combined configuration cases: successful payload publication and coherent snapshot, malformed payload identity-only fallback, ambiguous OEM capability table fallback, successful retry. Existing serializer and dispatch tests retained. Fresh CI required; no vehicle validation or release. Next verify both runs and inspect inactivity transport lifecycle.
+
+# RC9 atomic initial identity and StartSession publication
+
+Parent 108f92ff9bb0b597887b06ac9fec8db27838a576 fully passed CI 46168316125. Prepare initial payload before native configure, publish under same native mutex via lock-held StartSession helper. JNI private signature changes in lockstep; public API v3 unchanged. Native return 1 means identity installed but optional StartSession refused, preserving stock fallback and later refresh. Existing standalone withdrawal path retained. No vehicle causality established. Fresh CI and dedicated combined-path fixture required; check harness and any static JNI signature checks. No release or companion edits.
+
+# RC9 generation reconciliation
+
+Parent 115ccba0087ed604f384bb03ff06a03c9ad58f77 passed complete CI 46166097559. Registry mutation publishes generation before invoking listener outside registry lock. OEM pre-connect and feature-init previously tested only armed boolean, allowing stale generation to clear StartSession without applying current identity. Reconcile stale armed generation at both hooks and watcher; existing failed-configure retry policy unchanged. Synchronized predicate uses installer lock; no new registry-to-installer lock inversion. No API or wire changes. New behavior not yet vehicle validated; full CI pending, dedicated race fixture outstanding. Updated logs awaited but not blocking independent work.
+
 # RC9 corrected vehicle assessment and fixture placement
 
 User reports subsequent Ultra Sidebars launch failed entirely; prior slow launch was an outlier, not reliable fallback. More logs expected. Seat heating anomaly belongs to CPU RC12 unless evidence links it to WCP; not reviewed here. CI 46162012163 fully passed. CI 46162273959 mod and pin passed, journal failed compiling fixture because early lookup assertion was inserted before legacy declaration. Move assertion to intended legacy block; production code unchanged. Amend original callback commit rather than append fix commit. Fresh CI required.

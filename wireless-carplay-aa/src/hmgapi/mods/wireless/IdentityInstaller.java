@@ -58,7 +58,7 @@ final class IdentityInstaller {
                 try {
                     // appLoaded may precede the iAP2 server's native initialization. This
                     // point runs after it and before the identification message is built.
-                    if (!armed) apply(mod, app, contributions);
+                    if (needsApply(contributions)) apply(mod, app, contributions);
                     else refreshStart(mod, app, contributions);
                     if(groupsWanted(mod,contributions))enableGroups(app.classLoader);
                 } catch (Throwable t) {
@@ -76,7 +76,7 @@ final class IdentityInstaller {
                 if (p.args.length != 1 || !(p.args[0] instanceof Integer) || ((Integer)p.args[0]) != 4) return;
                 log(mod,"MILESTONE iAP2 component 4 pre-connect enter");
                 try {
-                    if (!armed) apply(mod, app, contributions);
+                    if (needsApply(contributions)) apply(mod, app, contributions);
                     refreshStart(mod, app, contributions);
                 } catch (Throwable t) { failure(mod, "CarPlayStart Bluetooth pre-connect", t); }
                 // Stock vehicle groups are independent of the optional session extension.
@@ -90,6 +90,10 @@ final class IdentityInstaller {
             }
         });
         watchStart(mod, app, registry);
+    }
+
+    private static synchronized boolean needsApply(IdentityRegistry registry) {
+        return !armed || armedGeneration!=registry.snapshot().generation;
     }
 
     private static synchronized void apply(ModContext mod, LoadedApp app, IdentityRegistry registry) {
@@ -131,14 +135,21 @@ final class IdentityInstaller {
         try {
             byte[] name = vehicle == null ? new byte[0] : vehicle.displayName.getBytes("UTF-8");
             byte[] themeId = theme == null ? new byte[0] : theme.encoded().getBytes("US-ASCII");
+            byte[] initialStart=null;
+            if(theme!=null && snapshot.start && mod.settingBoolean("bridge",true)){
+                try{initialStart=StartSession.prepare(app.context,theme,mod).message;}
+                catch(Throwable error){notice(mod,"initial preparation unavailable; stock startup retained");}
+            }
             if(!registry.report(snapshot.generation,CarPlayIdentification.Readiness.PREPARED,"validated native inputs")) return;
             int rc = NativeIdentity.configure(name, vehicle == null ? -1 : vehicle.engineType,
-                    dcType, dcPower, acType, acPower, themeId, true); // RC6 verified full-tuple identity format
-            if (rc != 0) throw new NativeFailure(rc);
+                    dcType, dcPower, acType, acPower, themeId, true, initialStart); // RC6 verified full-tuple identity format
+            if (rc != 0 && rc != 1) throw new NativeFailure(rc);
             if(!registry.report(snapshot.generation,CarPlayIdentification.Readiness.ARMED,"native configure succeeded")) {
                 shutdownPending=true;finishShutdown(mod);return;
             }
             withdrawal.setPending(false); // successful native configure clears its payload
+            if(rc==0 && initialStart!=null){lastStart=initialStart;notice(mod,"armed atomically ("+initialStart.length+" bytes; contents not logged)");}
+            else if(rc==1)notice(mod,"initial native extension refused; stock startup retained");
             armed = true;
             resumeRecovery.stop();
             armedGeneration=snapshot.generation;
@@ -277,7 +288,12 @@ final class IdentityInstaller {
                                 }
                             }else{
                                 if(shutdownPending)finishShutdown(mod);
-                                refreshStart(mod,app,registry);
+                                // A registry update can precede its synchronous change callback.
+                                // Reconcile only an already-armed stale generation, not failed retries.
+                                if(armed && needsApply(registry)){
+                                    try{apply(mod,app,registry);}
+                                    catch(Throwable t){failure(mod,"CarPlay identity generation reconciliation",t);}
+                                }else refreshStart(mod,app,registry);
                             }
                         }
                         synchronized (IdentityInstaller.class) {
