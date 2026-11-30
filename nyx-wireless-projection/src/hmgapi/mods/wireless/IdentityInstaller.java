@@ -10,8 +10,9 @@ import hmgapi.mods.wireless.api.CarPlayIdentification;
 final class IdentityInstaller {
     private IdentityInstaller() {}
     private static boolean loaded, armed;
-    private static boolean bluetoothStart, startHooksReady;
-    private static String startNotice = "";
+    private static byte[] lastStart;
+    private static String lastStartNotice = "";
+    private static boolean watcherStarted;
 
     private static final class NativeFailure extends IllegalStateException {
         final int code;
@@ -23,9 +24,8 @@ final class IdentityInstaller {
         registry.onChange(new Runnable() {
             @Override public void run() {
                 try {
-                    apply(contributions);
-                    refreshStart(mod, app, contributions);
-                    if (armed && contributions.vehicle() != null) enableGroups(app.classLoader);
+                    apply(mod, app, contributions);
+                    if (contributions.vehicle() != null) enableGroups(app.classLoader);
                 }
                 catch (Throwable t) { failure(mod, "CarPlay identification contribution change", t); }
             }
@@ -36,20 +36,20 @@ final class IdentityInstaller {
         // bypasses HMG-API's Runtime.load hooks, leaving the queued recipe unapplied.
         try {
             NativeIdentity.loadTarget();
-            apply(registry);
+            apply(mod, app, registry);
         }
         catch (Throwable t) {
             // Identification is an optional extension of the iAP2 server. A native ABI
-            // mismatch must not prevent Wireless from installing its bridge hooks.
-            failure(mod, "CarPlay identification unavailable; Wireless continues without it", t);
+            // mismatch must not prevent NWP from installing its bridge hooks.
+            failure(mod, "CarPlay identification unavailable; NWP continues without it", t);
         }
         MethodHook groups = new MethodHook() {
             @Override protected void afterHookedMethod(Param p) {
                 try {
                     // appLoaded may precede the iAP2 server's native initialization. This
                     // point runs after it and before the identification message is built.
-                    if (!armed) apply(contributions);
-                    refreshStart(mod, app, contributions);
+                    if (!armed) apply(mod, app, contributions);
+                    else refreshStart(mod, app, contributions);
                     if (armed && contributions.vehicle() != null) enableGroups(app.classLoader);
                 } catch (Throwable t) {
                     failure(mod, "CarPlay identification late initialization", t);
@@ -61,111 +61,27 @@ final class IdentityInstaller {
         catch (Exception e) { throw new IllegalStateException("CarPlay identification groups", e); }
         mod.log(armed ? "CarPlay identification: contribution serializer installed"
                 : "CarPlay identification: waiting for iAP2 native initialization");
-        installStartHooks(mod, app, contributions);
-    }
-
-    /** No optional preparation unless this exact receiver and both lifecycle points are known. */
-    private static void installStartHooks(final ModContext mod, final LoadedApp app,
-                                          final IdentityRegistry registry) {
-        if (!StartSession.verified() || !Points.has("iap2.service.receive_connect")
-                || !Points.has("iap2.service.receive_disconnect")) return;
-        try {
-            mod.hook(app.classLoader, "iap2.service.receive_connect", new MethodHook() {
-                @Override protected void beforeHookedMethod(Param p) {
-                    if (p.args.length != 1 || !(p.args[0] instanceof Integer)) return;
-                    synchronized (IdentityInstaller.class) {
-                        if (!startHooksReady) return;
-                        bluetoothStart = ((Integer)p.args[0]) == 4;
-                        try {
-                            clearStart();
-                            if (bluetoothStart && registry.themeSessionStart()) {
-                                if (!armed) apply(registry);
-                                refreshStart(mod, app, registry);
-                            }
-                        } catch (Throwable t) { stopStart(mod); notice(mod, "preparation failed"); }
-                    }
-                }
-                @Override protected void afterHookedMethod(Param p) {
-                    if (p.hasThrowable()) stopStart(mod);
-                }
-            });
-            mod.hook(app.classLoader, "iap2.service.receive_disconnect", new MethodHook() {
-                @Override protected void beforeHookedMethod(Param p) {
-                    if (p.args.length == 1 && Integer.valueOf(4).equals(p.args[0])) stopStart(mod);
-                }
-            });
-            synchronized (IdentityInstaller.class) { startHooksReady = true; }
-        } catch (Throwable t) {
-            mod.log("CarPlayStart: optional lifecycle hooks unavailable; normal identification retained");
-        }
-    }
-
-    private static synchronized void stopStart(ModContext mod) {
-        bluetoothStart = false;
-        try { clearStart(); }
-        catch (Throwable t) {
-            // A native failure is not a reason to stop stock projection.
-            armed = false;
-            try { if (loaded) NativeIdentity.shutdown(); } catch (Throwable ignored) {}
-            notice(mod, "native clear failed; identity disabled until next preparation");
-        }
-    }
-
-    private static void clearStart() {
-        if (loaded) {
-            int rc = NativeIdentity.startSession(new byte[0]);
-            if (rc != 0) throw new NativeFailure(rc);
-        }
-    }
-
-    private static void notice(ModContext mod, String message) {
-        if (!message.equals(startNotice)) {
-            startNotice = message;
-            mod.log("CarPlayStart: " + message);
-        }
-    }
-
-    private static synchronized void refreshStart(ModContext mod, LoadedApp app, IdentityRegistry registry) {
-        if (!loaded || !armed || !startHooksReady || !bluetoothStart) return;
-        try {
-            CarPlayIdentification.ThemeIdentity theme;
-            synchronized (registry) {
-                theme = mod.enabled() && registry.themeSessionStart() ? registry.theme() : null;
+        // Retain RC6 preparation timing on its supported K5; an unmapped point must not break other cars.
+        if (!StartSession.verified()) return;
+        if (Points.has("iap2.service.receive_connect")) try {
+        mod.hook(app.classLoader, "iap2.service.receive_connect", new MethodHook() {
+            @Override protected void beforeHookedMethod(Param p) {
+                if (p.args.length != 1 || !(p.args[0] instanceof Integer) || ((Integer)p.args[0]) != 4) return;
+                try {
+                    if (!armed) apply(mod, app, contributions);
+                    refreshStart(mod, app, contributions);
+                    mod.log("CarPlayStart: Bluetooth pre-connect preparation complete");
+                } catch (Throwable t) { failure(mod, "CarPlayStart Bluetooth pre-connect", t); }
             }
-            if (theme == null) { clearStart(); return; }
-            byte[] msg = StartSession.build(app.context, theme);
-            if (msg == null) {
-                clearStart();
-                notice(mod, "receiver or Projection AP not ready; normal identification retained");
-                return;
-            }
-            try {
-                // The provider can withdraw or replace its request while local facts are read.
-                synchronized (registry) {
-                    if (!mod.enabled() || !registry.themeSessionStart() || registry.theme() != theme) {
-                        clearStart();
-                        return;
-                    }
-                    int rc = NativeIdentity.startSession(msg);
-                    if (rc != 0) {
-                        clearStart();
-                        notice(mod, "extension refused (" + rc + "); normal identification retained");
-                    } else notice(mod, "optional extension armed (" + msg.length + " bytes; contents not logged)");
-                }
-            } finally { java.util.Arrays.fill(msg, (byte)0); }
-        } catch (Throwable t) {
-            stopStart(mod);
-            notice(mod, "extension unavailable (" + t.getClass().getSimpleName() + ")");
-        }
+        });
+        } catch (Throwable t) { mod.log("CarPlayStart: pre-connect hook unavailable; identification and periodic preparation retained"); }
+        watchStart(mod, app, registry);
     }
 
-    private static synchronized void apply(IdentityRegistry registry) {
-        CarPlayIdentification.VehicleIdentity vehicle;
-        CarPlayIdentification.ThemeIdentity theme;
-        synchronized (registry) { vehicle = registry.vehicle(); theme = registry.theme(); }
-        if (loaded) NativeIdentity.shutdown();
-        armed = false;
-        if (vehicle == null && theme == null) return;
+    private static synchronized void apply(ModContext mod, LoadedApp app, IdentityRegistry registry) {
+        CarPlayIdentification.VehicleIdentity vehicle = registry.vehicle();
+        CarPlayIdentification.ThemeIdentity theme = registry.theme();
+        if (vehicle == null && theme == null) { if (loaded) NativeIdentity.shutdown(); lastStart = null; armed = false; return; }
         int dcType = -1, dcPower = 0, acType = -1, acPower = 0;
         if (vehicle != null) {
             for (CarPlayIdentification.Connector connector : vehicle.connectors) {
@@ -184,13 +100,98 @@ final class IdentityInstaller {
         try {
             byte[] name = vehicle == null ? new byte[0] : vehicle.displayName.getBytes("UTF-8");
             byte[] themeId = theme == null ? new byte[0] : theme.encoded().getBytes("US-ASCII");
+            // Changing identity invalidates the cached session-start payload.
+            clearStart();
+            armed = false;
             int rc = NativeIdentity.configure(name, vehicle == null ? -1 : vehicle.engineType,
-                    dcType, dcPower, acType, acPower, themeId);
+                    dcType, dcPower, acType, acPower, themeId); // NWP serializer always uses RC6 full-tuple format
             if (rc != 0) throw new NativeFailure(rc);
             armed = true;
+            if (theme != null) {
+                mod.log("CarPlay theme: configured to report as " + theme.encoded()
+                        + " (legacy parameters 5/6; verified K5 format)");
+            }
+            refreshStart(mod, app, registry);
         } catch (java.io.UnsupportedEncodingException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    private static void clearStart() {
+        if (loaded) NativeIdentity.startSession(new byte[0]);
+        lastStart = null;
+    }
+
+    private static void notice(ModContext mod, String status) {
+        if (!status.equals(lastStartNotice)) {
+            mod.log("CarPlayStart: " + status);
+            lastStartNotice = status;
+        }
+    }
+
+    private static synchronized void refreshStart(ModContext mod, LoadedApp app, IdentityRegistry registry) {
+        if (!loaded || !armed) return;
+        CarPlayIdentification.ThemeIdentity theme = registry.theme();
+        if (!mod.enabled() || theme == null || !registry.themeSessionStart()) {
+            if (lastStart != null) clearStart();
+            notice(mod, "extension not requested");
+            return;
+        }
+        try {
+            byte[] msg = StartSession.build(app.context, theme);
+            if (msg == null) {
+                if (lastStart != null) clearStart();
+                notice(mod, "waiting for verified K5 receiver and hotspot; stock startup retained");
+                return;
+            }
+            if (java.util.Arrays.equals(lastStart, msg)) return;
+            int result = NativeIdentity.startSession(msg);
+            if (result != 0) {
+                clearStart();
+                notice(mod, "native session extension refused (" + result + "); stock startup retained");
+                return;
+            }
+            lastStart = msg;
+            notice(mod, "armed 0x4300/0x4301 (" + msg.length + " bytes; contents not logged)");
+        } catch (Throwable failure) {
+            try { clearStart(); } catch (Throwable ignored) { lastStart = null; }
+            notice(mod, "extension unavailable (" + failure.getClass().getSimpleName() + "); stock startup retained");
+        }
+    }
+
+    private static synchronized void watchStart(final ModContext mod, final LoadedApp app, final IdentityRegistry registry) {
+        if (watcherStarted) return;
+        watcherStarted = true;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                int offers = 0, sends = 0;
+                try {
+                    while (mod.enabled()) {
+                        refreshStart(mod, app, registry);
+                        synchronized (IdentityInstaller.class) {
+                            if (loaded) {
+                                int o = NativeIdentity.startSessionStatus(0), n = NativeIdentity.startSessionStatus(1);
+                                if (o != offers || n != sends) {
+                                    mod.log("CarPlayStart: availability offers=" + o + " answers attempted=" + n
+                                            + " last result=" + NativeIdentity.startSessionStatus(2));
+                                    offers = o; sends = n;
+                                }
+                            }
+                        }
+                        Thread.sleep(2000);
+                    }
+                } catch (InterruptedException ended) { Thread.currentThread().interrupt(); }
+                catch (Throwable error) { mod.log("CarPlayStart: watcher stopped (" + error.getClass().getSimpleName() + ")"); }
+                finally {
+                    synchronized (IdentityInstaller.class) {
+                        try { clearStart(); } catch (Throwable ignored) {}
+                        watcherStarted = false;
+                    }
+                }
+            }
+        }, "carplay-start-session");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static void failure(ModContext mod, String message, Throwable t) {

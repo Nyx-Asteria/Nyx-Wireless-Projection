@@ -435,8 +435,7 @@
       "dipo.iap2.bt_address": "change",
       "dipo.bt.set_carplay_bt_address": "replace",
       "framework.activity.start_activity_for_result": "change",
-      "iap2.service.receive_connect": "observe",
-      "iap2.service.receive_disconnect": "observe"
+      "iap2.service.receive_connect": "observe"
     },
     "native": {
       "libCarPlayCore.so": [

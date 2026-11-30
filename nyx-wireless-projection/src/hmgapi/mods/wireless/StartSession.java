@@ -34,34 +34,30 @@ final class StartSession {
             else if(line.startsWith("sourceVersion="))sourceVersion=line.substring(14);
         }
         if(!valid(pi)||!valid(deviceId)||!valid(sourceVersion))return null;
-        Object config, wm;
+        Object config;
         try{
-            wm=context.getSystemService("wifi");
-            if(wm==null || !projectionReady(wm))return null;
+            Object wm=context.getSystemService("wifi");
+            if(wm==null)return null;
             config=wm.getClass().getMethod("getWifiApConfiguration").invoke(wm);
         }catch(Throwable e){return null;}
         if(config==null)return null;
         String ssid=field(config,"ConnectivitySSID"),psk=field(config,"ConnectivityPSK");
-        // HMG-API mode 2 uses the connectivity fields; never substitute home/hotspot credentials.
+        if(!valid(ssid))ssid=unquote(field(config,"SSID"));
+        if(!valid(psk))psk=unquote(field(config,"preSharedKey"));
         if(!valid(ssid)||!valid(psk))return null;
         List<String> ips=addresses("wlan0");
         if(ips.isEmpty())return null;
-        if(!projectionReady(wm))return null;
         int channel=channel(config);
-        if(channel<=0)channel=-1;
         return StartSessionCodec.encode(ssid,psk,channel,ips,-1,7000,deviceId,pi,sourceVersion,
                 theme.sdkVersion,theme.assetIdentifier,theme.assetVersion);
-    }
-    static boolean projectionReady(Object wm) {
-        try {
-            return wm != null && Boolean.TRUE.equals(wm.getClass().getMethod("isWifiApEnabled").invoke(wm))
-                && Integer.valueOf(2).equals(wm.getClass().getMethod("getWifiApMode").invoke(wm));
-        } catch(Throwable e){return false;}
     }
     private static boolean valid(String s){return s!=null && !s.isEmpty() && s.indexOf(0)<0;}
     private static String field(Object o,String name){
         try{Object v=o.getClass().getField(name).get(o);return v instanceof String?(String)v:null;}
         catch(Throwable e){return null;}
+    }
+    private static String unquote(String s){
+        return s!=null && s.length()>=2 && s.startsWith("\"") && s.endsWith("\"")?s.substring(1,s.length()-1):s;
     }
     private static int channel(Object config){
         for(String line:lines(HOSTAPD))if(line.startsWith("channel="))try{
