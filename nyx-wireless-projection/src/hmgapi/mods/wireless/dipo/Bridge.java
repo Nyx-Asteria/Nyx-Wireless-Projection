@@ -186,14 +186,25 @@ final class Bridge {
 
     static void scheduleSppConnect(final String addr) {
         if (addr == null || !enabled() || sUsb || sSession || sCpWireless) return;
+        Dipo.diagnosticBegin();
+        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP connect scheduled delay_ms="+SPP_CONNECT_DELAY_MS);
         handler().postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
                     HfDeviceBTCMManager m = sBtcm;
-                    if (m == null || sUsb || sSession || sCpWireless || !enabled()) return;
-                    if (m.IbtcmIsSppConnectedDevice(addr)) log("SPP already up");
-                    else log("IbtcmSppConnect result=" + m.IbtcmSppConnect(addr));
+                    if (m == null || sUsb || sSession || sCpWireless || !enabled()) {
+                        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"scheduled SPP connect skipped manager="+(m!=null)+" usb="+sUsb+" session="+sSession+" wireless="+sCpWireless);
+                        return;
+                    }
+                    if (m.IbtcmIsSppConnectedDevice(addr)) {
+                        log("SPP already up");
+                        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP already up");
+                    } else {
+                        String result=String.valueOf(m.IbtcmSppConnect(addr));
+                        log("IbtcmSppConnect result=" + result);
+                        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP connect result="+result);
+                    }
                 } catch (Throwable t) {
                     error("sppConnect", t);
                 }
@@ -223,6 +234,8 @@ final class Bridge {
         sAddr = addr;
         if (sCpClient || sCpWireless || !enabled() || sUsb) return;
         sSession = true;
+        Dipo.diagnosticBegin();
+        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP up; component 4 preparation");
         final int generation = btGeneration.incrementAndGet();
         handler().post(new Runnable() {
             @Override
@@ -239,7 +252,8 @@ final class Bridge {
                         return;
                     }
                     // Retain upstream HMG-API Projection AP ownership.
-                    Wifi.projectionAp(c, "nyx-wireless-projection");
+                    boolean apResult=Wifi.projectionAp(c, "nyx-wireless-projection");
+                    Dipo.diag(SessionLogPolicy.Category.WIFI,"Projection AP request result="+apResult);
                     if (!currentBtAttach(generation, addr)) {
                         failBtAttach(generation);
                         return;
@@ -255,6 +269,7 @@ final class Bridge {
                     }
                     c.sendBroadcast(i);
                     log("BT_ATTACHED sent");
+                    Dipo.diag(SessionLogPolicy.Category.IAP2,"component 4 attach broadcast sent");
                 } catch (Throwable t) {
                     failBtAttach(generation);
                     error("onSppUp", t);
@@ -355,13 +370,15 @@ final class Bridge {
                 rxMaxMs = diagnosticRxMaxMs;
             }
             long elapsed = diagnosticStartedAt == 0 ? -1 : now() - diagnosticStartedAt;
-            log("CarPlay teardown snapshot type=" + type + " durationMs=" + elapsed
+            String snapshot="CarPlay teardown snapshot type=" + type + " durationMs=" + elapsed
                     + " wireless=" + sCpWireless + " client=" + sCpClient
                     + " connected=" + sCpConnected + " rxPending=" + pendingCount
                     + " rxOverflowTotal=" + rxOverflow
                      + " rxAttemptsTotal=" + rxAttempts + " rxFailuresTotal=" + rxFailures
                      + " rxBinderTotalMs=" + rxTotalMs + " rxBinderMaxMs=" + rxMaxMs
-                    + " " + sCpTx.diagnosticSnapshot());
+                    + " " + sCpTx.diagnosticSnapshot();
+            log(snapshot);
+            Dipo.diag(SessionLogPolicy.Category.TRANSPORT,snapshot);
             diagnosticStartedAt = 0;
             diagnosticCreatedAt = 0;
             log("CarPlay session finalized type=" + type + " cpClient=" + sCpClient);
@@ -437,6 +454,7 @@ final class Bridge {
                     if (!currentAttach(generation)) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested (" + why + ")");
+                    Dipo.diag(SessionLogPolicy.Category.IAP2,"component 5 handover requested");
                 } catch (Throwable t) {
                     error("startCpClient", t);
                 }
@@ -627,6 +645,7 @@ final class Bridge {
     static void onIap2ConnectSuccess(int component) {
         try {
             log("iAP2 connect success comp=" + component);
+            Dipo.diag(SessionLogPolicy.Category.IAP2,"iAP2 authenticated component="+component);
             if (component == COMPONENT_CARPLAY_CLIENT && sCpClient && !sUsb) {
                 long created = diagnosticCreatedAt, started = diagnosticStartedAt, stamp = now();
                 log("CarPlay milestone iAP2 authenticated createdToAuthMs="
@@ -673,6 +692,7 @@ final class Bridge {
                     if (!currentAttach(generation)) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested again (re-attach #" + attempt + ")");
+                    Dipo.diag(SessionLogPolicy.Category.TRANSPORT,"component 5 reattach attempt="+attempt);
                 } catch (Throwable t) {
                     error("reattachCpClient", t);
                 }
@@ -820,6 +840,7 @@ final class Bridge {
         @Override
         public void connected(int component, String serial) {
             log("iAP2 connected comp=" + component);
+            Dipo.diag(SessionLogPolicy.Category.IAP2,"iAP2 connected component="+component);
             // what DiPO keeps as the current device (setCurrentIapDeviceName): a Bluetooth address is the notice's key
             if ((component == COMPONENT_USB || component == COMPONENT_BT_CARPLAY) && serial != null && serial.contains(":")) sLastBtId = serial;
             if (component == COMPONENT_USB) {
@@ -843,6 +864,7 @@ final class Bridge {
         @Override
         public void disconnected(int component) {
             log("iAP2 disconnected comp=" + component);
+            Dipo.diag(SessionLogPolicy.Category.IAP2,"iAP2 disconnected component="+component);
             if (component == COMPONENT_USB) {
                 sUsb = false;
                 onUsbGone();

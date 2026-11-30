@@ -74,6 +74,7 @@ public final class Dipo {
     static LoadedApp app;
     static volatile IIap2Service iap2;
     private static AutoOpen autoOpen;
+    private static volatile DiagnosticJournal journal;
     /** Now Playing asked again this long after the CarPlay channel session comes up */
     static final long NP_DELAY = 1500;
     static Handler npHandler;
@@ -92,14 +93,54 @@ public final class Dipo {
 
     static void error(String m, Throwable t) {
         mod.error(m, t);
+        DiagnosticJournal current=journal;
+        if(current!=null)try{current.event(SessionLogPolicy.Level.ERROR,SessionLogPolicy.Category.CORE,
+                "projection operation failed class="+(t==null?"unknown":t.getClass().getSimpleName()));}
+        catch(Throwable ignored){}
+    }
+
+    static void diag(SessionLogPolicy.Category category,String message) {
+        DiagnosticJournal current=journal;
+        if(current!=null)try{current.event(SessionLogPolicy.Level.INFO,category,message);}
+        catch(Throwable ignored){}
+    }
+    static void diagnosticBegin() {
+        DiagnosticJournal current=journal;
+        if(current!=null)try{current.begin();}catch(Throwable ignored){}
+    }
+    static void diagnosticStarted() {
+        DiagnosticJournal current=journal;
+        if(current!=null)try{current.started();}catch(Throwable ignored){}
+    }
+    static void diagnosticEnd(String reason) {
+        DiagnosticJournal current=journal;
+        if(current!=null)try{current.end(reason);}catch(Throwable ignored){}
     }
 
     /** Wireless.appLoaded, in DiPO's process */
     public static void start(ModContext m, LoadedApp a) {
         mod = m;
         app = a;
-        CarPlayLog.on = m.settingBoolean("carplay_log", false);
-        CarPlayLog.apply("start");
+        // Gate before constructing recording workers. Do not elevate raw native logcat.
+        if (m.settingBoolean("carplay_log", false)) {
+            try {
+                final DiagnosticJournal recording = new DiagnosticJournal(a.context.getFilesDir(),
+                    new DiagnosticJournal.Clock(){public long now(){return android.os.SystemClock.elapsedRealtime();}},
+                    new SessionLogWriter.Health(){public void changed(String state){
+                        android.util.Log.i("HMG-API","NWP diagnostic spool: "+SessionLogPolicy.sanitize(state));
+                    }});
+                journal=recording;
+                Thread timer=new Thread(new Runnable(){public void run(){
+                    try { while(true){Thread.sleep(5000);recording.tick();} }
+                    catch(InterruptedException stop){Thread.currentThread().interrupt();}
+                    catch(Throwable failure){android.util.Log.e("HMG-API","NWP diagnostic timer failed: "+failure.getClass().getSimpleName());}
+                    finally{recording.close();}
+                }},"nwp-diagnostic-checkpoint");
+                timer.setDaemon(true);
+                timer.start();
+                diag(SessionLogPolicy.Category.CORE,"DiPO diagnostic recorder initialized");
+            }catch(Throwable failure){journal=null;mod.log("NWP diagnostic initialization failed: "+failure.getClass().getSimpleName());}
+        }
         // the CarPlay libraries, patched in memory once DiPO loads them (files stay stock)
         m.nativePatch(a, "libCarPlayCore.so");   // AirPlay sessions over Wi-Fi
         m.nativePatch(a, "libCarPlayAudio.so");  // offer AAC and Opus on Wi-Fi
@@ -123,6 +164,7 @@ public final class Dipo {
             public void onServiceDisconnected(ComponentName name) {
                 iap2 = null;
                 log("DiPO: iAP2 server gone");
+                diag(SessionLogPolicy.Category.IAP2,"iAP2 service disconnected");
             }
         }, Context.BIND_AUTO_CREATE);
         log("DiPO: iAP2 server " + (bound ? "binding" : "can't be bound"));
@@ -195,7 +237,8 @@ public final class Dipo {
         mod.hook(cl, "dipo.carplay.session_created", new MethodHook() {
             @Override
             protected void beforeHookedMethod(Param p) {
-                CarPlayLog.apply("session");
+                diagnosticBegin();
+                diag(SessionLogPolicy.Category.CORE,"projection session created");
                 Bridge.onCpSessionCreated(p.thisObject);
             }
         });
@@ -206,6 +249,10 @@ public final class Dipo {
             }
             @Override
             protected void afterHookedMethod(Param p) {
+                if(!p.hasThrowable()) {
+                    diagnosticStarted();
+                    diag(SessionLogPolicy.Category.CORE,"projection session started transport="+p.args[0]);
+                }
                 AutoOpen open = autoOpen;
                 if (open != null && !p.hasThrowable() && Integer.valueOf(1).equals(p.args[0])
                         && Bridge.sCpWireless && !Bridge.sUsb) open.started();
@@ -217,6 +264,7 @@ public final class Dipo {
                 AutoOpen open = autoOpen;
                 if (open != null) open.ended();
                 Bridge.onCpSessionFinalized((Integer) p.args[0]);
+                diagnosticEnd("projection finalized type="+p.args[0]);
             }
         });
         mod.hook(cl, "dipo.carplay.iap_message", new MethodHook() {
