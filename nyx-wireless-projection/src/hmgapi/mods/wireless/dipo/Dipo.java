@@ -121,6 +121,7 @@ public final class Dipo {
     public static void start(ModContext m, LoadedApp a) {
         mod = m;
         app = a;
+        Bridge.configureSppTiming(m.settingString("spp_initial_delay_ms","3000"));
         // Gate before constructing recording workers. Do not elevate raw native logcat.
         if (m.settingBoolean("carplay_log", false)) {
             try {
@@ -138,7 +139,7 @@ public final class Dipo {
                 }},"nwp-diagnostic-checkpoint");
                 timer.setDaemon(true);
                 timer.start();
-                diag(SessionLogPolicy.Category.CORE,"DiPO diagnostic recorder initialized");
+                diag(SessionLogPolicy.Category.CORE,"DiPO diagnostic recorder initialized build=1.0.0-spp-log initial_spp_delay_ms="+Bridge.initialSppDelay());
             }catch(Throwable failure){journal=null;mod.log("NWP diagnostic initialization failed: "+failure.getClass().getSimpleName());}
         }
         // the CarPlay libraries, patched in memory once DiPO loads them (files stay stock)

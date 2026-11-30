@@ -1,6 +1,6 @@
 {
   "id": "nyx-wireless-projection",
-  "name": "Nyx Wireless Projection",
+  "name": "Nyx Wireless Projection (SPP Log)",
   "version": "1.0.0",
   "hmgapi": ">=1.1.0",
   "authors": [
@@ -15,7 +15,7 @@
     "enhanced.projection",
     "hmgapi.wireless-carplay-aa"
   ],
-  "description": "Wireless CarPlay and Android Auto using the head unit's Projection AP. Independent navigation guidance is available through Standalone TBT; no integrated TBT. Development source, not a published 1.0.0.",
+  "description": "Internal 1.0.0-spp-log alternative build; same NWP identity and API, initial SPP timing trial only. Not a stable release or co-installable package.",
   "api": {
     "packages": [
       "hmgapi.mods.wireless.api"

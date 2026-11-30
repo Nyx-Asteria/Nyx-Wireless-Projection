@@ -60,7 +60,10 @@ final class Bridge {
     static final int NOTI_IDENTIFICATION_ACCEPTED = 0, NOTI_TRANSPORT_IDENTIFIER = 24;
     static final int NOTI_BT_TRANSPORT_DATA = 80, NOTI_CARPLAY_CLIENT_TRANSPORT_DATA = 81, OBJ_BLOB = 11;
     static final int MAX_PENDING = 64;
-    static final long SPP_CONNECT_DELAY_MS = 3000;
+    static final long SPP_CONNECT_DELAY_MS = SppTiming.BASELINE_MS;
+    private static volatile long initialSppDelayMs=SPP_CONNECT_DELAY_MS;
+    static void configureSppTiming(String selected){initialSppDelayMs=SppTiming.initialDelay(selected);}
+    static long initialSppDelay(){return initialSppDelayMs;}
     static final int SPP_DISCONNECTED = 0, SPP_CONNECTED = 2, EVENT_BTCM_CONNECTED = 2;
     /** the iAP2 server's broadcast when a session's link fails (Iap2Const.ACTION_IAP2_CONNECTFAIL), and its component extra */
     static final String ACTION_IAP2_CONNECTFAIL = "com.tcc.iap2.connectedfail", EXTRA_IAP2_COMPONENT = "com.telechips.android.iap2.component";
@@ -118,7 +121,7 @@ final class Bridge {
             m.registerHfDeviceStatusListener(sBt);
             log("BTCM listener registered");
             BluetoothDevice d = m.IbtcmGetHfpConnectedDevice();
-            if (d != null && isApple(d)) scheduleSppConnect(d.getAddress());
+            if (d != null && isApple(d)) scheduleSppConnect(d.getAddress(),"manager_ready_existing_hfp");
         } catch (Throwable t) {
             error("onBtcmReady", t);
         }
@@ -184,15 +187,23 @@ final class Bridge {
         }
     }
 
-    static void scheduleSppConnect(final String addr) {
-        if (addr == null || !enabled() || sUsb || sSession || sCpWireless) return;
+    static void scheduleSppConnect(final String addr, final String origin) {
+        final long callbackAt=now();
+        if (addr == null || !enabled() || sUsb || sSession || sCpWireless) {
+            Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP callback skipped origin="+origin+" address_present="+(addr!=null)+" usb="+sUsb+" session="+sSession+" wireless="+sCpWireless);
+            return;
+        }
         Dipo.diagnosticBegin();
-        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP connect scheduled delay_ms="+SPP_CONNECT_DELAY_MS);
+        final long delay=initialSppDelayMs;
+        final long scheduledAt=now();
+        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP trial scheduled origin="+origin+" delay_ms="+delay+" callback_ms="+callbackAt+" scheduled_ms="+scheduledAt+" btcm_ready="+(sBtcm!=null)+" iap2_bound="+(sIap2!=null));
         handler().postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
                     HfDeviceBTCMManager m = sBtcm;
+                    final long executeAt=now();
+                    Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP trial execute origin="+origin+" delay_ms="+delay+" callback_to_execute_ms="+(executeAt-callbackAt)+" schedule_to_execute_ms="+(executeAt-scheduledAt)+" btcm_ready="+(m!=null)+" iap2_bound="+(sIap2!=null)+" usb="+sUsb+" session="+sSession+" wireless="+sCpWireless);
                     if (m == null || sUsb || sSession || sCpWireless || !enabled()) {
                         Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"scheduled SPP connect skipped manager="+(m!=null)+" usb="+sUsb+" session="+sSession+" wireless="+sCpWireless);
                         return;
@@ -201,15 +212,16 @@ final class Bridge {
                         log("SPP already up");
                         Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP already up");
                     } else {
+                        long callAt=now();
                         String result=String.valueOf(m.IbtcmSppConnect(addr));
                         log("IbtcmSppConnect result=" + result);
-                        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP connect result="+result);
+                        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP connect result="+result+" call_duration_ms="+(now()-callAt));
                     }
                 } catch (Throwable t) {
                     error("sppConnect", t);
                 }
             }
-        }, SPP_CONNECT_DELAY_MS);
+        }, delay);
     }
 
     private static final java.util.concurrent.atomic.AtomicInteger btGeneration =
@@ -252,8 +264,9 @@ final class Bridge {
                         return;
                     }
                     // Retain upstream HMG-API Projection AP ownership.
+                    long apAt=now();
                     boolean apResult=Wifi.projectionAp(c, "nyx-wireless-projection");
-                    Dipo.diag(SessionLogPolicy.Category.WIFI,"Projection AP request result="+apResult);
+                    Dipo.diag(SessionLogPolicy.Category.WIFI,"Projection AP request result="+apResult+" call_duration_ms="+(now()-apAt)+" generation="+generation);
                     if (!currentBtAttach(generation, addr)) {
                         failBtAttach(generation);
                         return;
@@ -281,6 +294,7 @@ final class Bridge {
     static void onUsbGone() {
         final String addr = sAddr;
         if (addr == null || sSession) return;
+        Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"USB recovery scheduled delay_ms="+SppTiming.usbRecoveryDelay());
         handler().postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -291,7 +305,7 @@ final class Bridge {
                     error("onUsbGone", t);
                 }
             }
-        }, SPP_CONNECT_DELAY_MS);
+        }, SppTiming.usbRecoveryDelay());
     }
 
     private static volatile long diagnosticCreatedAt, diagnosticStartedAt;
@@ -810,7 +824,7 @@ final class Bridge {
             try {
                 if (isApple(d)) {
                     log("iPhone BT connected");
-                    scheduleSppConnect(d.getAddress());
+                    scheduleSppConnect(d.getAddress(),"btcm_connection_event");
                 }
             } catch (Throwable t) {
                 error("connEvent", t);
@@ -824,6 +838,7 @@ final class Bridge {
                 if (!isApple(d)) return;
                 String addr = d.getAddress();
                 log("SPP status " + status);
+                Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"SPP status callback="+status+" usb="+sUsb+" session="+sSession+" wireless="+sCpWireless);
                 if (status == SPP_CONNECTED) onSppUp(addr);
                 else if (status == SPP_DISCONNECTED) onSppDown(addr);
             } catch (Throwable t) {
@@ -851,6 +866,7 @@ final class Bridge {
                     resetReceive();
                 }
                 invalidateBtAttach();
+                Dipo.diag(SessionLogPolicy.Category.BLUETOOTH,"USB takeover invalidated BT attach generation="+btGeneration.get());
             }
             else if (component == COMPONENT_CARPLAY_CLIENT) {
                 final long generation;

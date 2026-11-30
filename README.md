@@ -2,7 +2,7 @@
 
 Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, built on Open-HMG's wireless-only foundation.
 
-**1.0.0 development source — not a published stable release.** The initial validation target is Kia K5 DL322 USA 260507. Upstream compatibility selectors and patch resources are retained pending audit; upstream car reports are not NWP vehicle verification.
+**Internal 1.0.0-spp-log timing trial — not a published stable release.** See [experiment guide](docs/SPP-LOG-EXPERIMENT.md). The initial validation target is Kia K5 DL322 USA 260507. Upstream compatibility selectors and patch resources are retained pending audit; upstream car reports are not NWP vehicle verification.
 
 ## Scope
 

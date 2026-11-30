@@ -32,6 +32,32 @@
       "title": "Diagnostic Logging",
       "apply": "restart",
       "description": "Record bounded projection connection attempts, session and startup diagnostics, and automatically export verified bundles to USB under NWP-LOGS. Off by default; restart to change recording. No raw protocol bodies or native logcat capture. Existing saved recordings are retained when off."
+    },
+    {
+      "key": "spp_initial_delay_ms",
+      "type": "choice",
+      "default": "3000",
+      "title": "Initial SPP connection delay (experiment)",
+      "apply": "restart",
+      "description": "Internal timing trial only. Enable Diagnostic Logging, select one value, restart, and repeat matched parked tests. USB recovery always remains 3000 ms. Restore 3000 ms if a shorter delay fails.",
+      "options": [
+        {
+          "value": "3000",
+          "title": "3000 ms (baseline)"
+        },
+        {
+          "value": "1500",
+          "title": "1500 ms"
+        },
+        {
+          "value": "500",
+          "title": "500 ms"
+        },
+        {
+          "value": "0",
+          "title": "0 ms (no added delay)"
+        }
+      ]
     }
   ]
 }
