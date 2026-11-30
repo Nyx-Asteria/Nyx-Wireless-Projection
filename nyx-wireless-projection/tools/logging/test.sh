@@ -17,3 +17,6 @@ java -cp "$CP" hmgapi.mods.wireless.dipo.DiagnosticJournalTest
 
 javac --release 8 -cp "$CP" -d "$CP" "$J/IdentityJournal.java" "$M/tests/IdentityJournalTest.java"
 java -cp "$CP" hmgapi.mods.wireless.dipo.IdentityJournalTest
+
+javac --release 8 -cp "$CP" -d "$CP" "$M/tests/RecordingExportFixture.java" "$M/tests/RecordingExportTest.java"
+java -cp "$CP" hmgapi.mods.sessionexport.RecordingExportTest

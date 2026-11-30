@@ -19,7 +19,7 @@ final class DiagnosticJournal {
         sessionPolicy=new SessionLogPolicy(detail);
         startupPolicy=new SessionLogPolicy(detail);
         sessions=new SessionLogWriter(new File(files,"nwp-session-bundles"),null,EnumSet.noneOf(SessionLogPolicy.Category.class),health);
-        startup=new SessionLogWriter(new File(files,"nwp-startup-bundles"),null,EnumSet.noneOf(SessionLogPolicy.Category.class),health);
+        startup=new SessionLogWriter(new File(files,"nwp-startup-bundles"),null,EnumSet.noneOf(SessionLogPolicy.Category.class),health,SessionLogWriter.STARTUP_TOTAL);
     }
     synchronized void begin() {
         if(active)return;

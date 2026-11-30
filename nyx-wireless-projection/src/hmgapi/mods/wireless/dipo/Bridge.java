@@ -606,6 +606,7 @@ final class Bridge {
                     if (since != 0 && since != sTxStuck && stuck > 0 && ms > stuck && sCpClient && !sUsb && sReattach.active()) {
                         sTxStuck = since;
                         log("CarPlay-channel iAP2 send blocked " + ms + " ms: the link counts as lost (tx thread " + sCpTx.threadNumber() + ")");
+                        Dipo.diag(SessionLogPolicy.Category.TRANSPORT,"CarPlay-channel send blocked elapsed_ms="+ms+"; link counts as lost");
                         Dipo.rgLinkDown("send blocked");
                         sReattach.lost("CarPlay-channel send blocked " + ms + " ms");
                     }
@@ -630,6 +631,7 @@ final class Bridge {
     /** the iAP2 server's ACTION_IAP2_CONNECTFAIL (on DiPO's main thread) */
     static void onIap2ConnectFail(int component) {
         try {
+            Dipo.diag(SessionLogPolicy.Category.IAP2,"iAP2 connect failure component="+component+" cpClient="+sCpClient+" usb="+sUsb);
             if (component == COMPONENT_CARPLAY_CLIENT && sCpClient && !sUsb) Dipo.rgLinkDown("ACTION_IAP2_CONNECTFAIL");
             if (component != COMPONENT_CARPLAY_CLIENT || !sCpClient || sUsb || !sReattach.active()) {
                 log("iAP2 connect fail comp=" + component + " (cpClient=" + sCpClient + " usb=" + sUsb + "): not the CarPlay channel's, left alone");

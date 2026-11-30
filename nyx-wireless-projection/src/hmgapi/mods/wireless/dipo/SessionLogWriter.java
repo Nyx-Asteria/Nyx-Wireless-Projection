@@ -22,6 +22,8 @@ final class SessionLogWriter {
     static final int MAX_QUEUE = 2048;
     private static final long ERROR_RESERVE = 512 * 1024;
     private final File root;
+    private final long totalLimit;
+    static final long STARTUP_TOTAL = 16L * 1024 * 1024;
     private final Exporter exporter;
     private final Object exportMonitor=new Object();
     private final Object spoolLock=new Object();
@@ -78,7 +80,12 @@ final class SessionLogWriter {
         this(root,exporter,enabledDiagnostics,null);
     }
     SessionLogWriter(File root, Exporter exporter, EnumSet<SessionLogPolicy.Category> enabledDiagnostics, Health health) {
+        this(root,exporter,enabledDiagnostics,health,MAX_TOTAL);
+    }
+    SessionLogWriter(File root, Exporter exporter, EnumSet<SessionLogPolicy.Category> enabledDiagnostics, Health health,long totalLimit) {
+        if(totalLimit<MAX_SESSION || totalLimit>MAX_TOTAL)throw new IllegalArgumentException("invalid spool budget");
         this.root=root;
+        this.totalLimit=totalLimit;
         this.health=health;
         this.enabledDiagnostics=enabledDiagnostics.clone();
         this.exporter=exporter;
@@ -357,7 +364,7 @@ final class SessionLogWriter {
         }
         Collections.sort(sessions,new Comparator<File>(){public int compare(File a,File b){boolean ae=verifiedMarker(a), be=verifiedMarker(b); if(ae!=be)return ae?-1:1; return a.getName().compareTo(b.getName());}});
         // Reserve one full session while a writer may be active.
-        while(sessions.size()+interrupted>(reserve?MAX_SESSIONS-1:MAX_SESSIONS) || size>MAX_TOTAL-(reserve?MAX_SESSION:0)) {
+        while(sessions.size()+interrupted>(reserve?MAX_SESSIONS-1:MAX_SESSIONS) || size>totalLimit-(reserve?MAX_SESSION:0)) {
             File f=null;
             for(File candidate:sessions)if(!candidate.equals(exporting)&&verifiedMarker(candidate)){f=candidate;break;}
             if(f==null)throw new IOException("log retention full: unexported recordings preserved");

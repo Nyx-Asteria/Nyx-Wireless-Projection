@@ -16,7 +16,7 @@ public final class IdentityJournal {
         this.clock=clock;
         policy=new SessionLogPolicy(SessionLogPolicy.diagnosticCategories(true,false));
         writer=new SessionLogWriter(new File(files,"nwp-iap2-startup-bundles"),null,
-                EnumSet.noneOf(SessionLogPolicy.Category.class));
+                EnumSet.noneOf(SessionLogPolicy.Category.class),null,SessionLogWriter.STARTUP_TOTAL);
     }
     public synchronized void event(String message, boolean error) {
         if(closed)return;
