@@ -15,10 +15,10 @@ Owner decision, 2026-11-30: **1.0.0 restores established RC1–RC6 behavior. Sta
 | 1.0.0 | RC6-compatible preparation; no event-driven redesign |
 | 1.0.0-spp-log | Separate approved timing-only internal build from stable 1.0.0; 3000/1500/500/0 ms initial SPP options; USB recovery unchanged initially |
 | 1.0.x | Evidence-backed SPP timing improvement may land as maintenance, independent of StartSession |
-| 1.1.0-log | Future internal matched NWP/NCPU experiment, based on latest validated 1.0.x, no public release |
+| 1.1.0-StS-log | Future internal matched NWP/NCPU experiment, based on latest validated 1.0.x, no public release |
 | 1.1.0 | Adopt redesigned StartSession only if experiment demonstrates acceptable reliability and behavior; otherwise retain baseline or revise separately |
 
-Do not create the 1.1.0-log branch, implement changes or start testing during 1.0 development. When the 1.1 workstream is explicitly opened, port/review the saved delta against the then-current baseline and create matching commit-identified test builds. No speculative 1.0.x backport of StartSession lifecycle changes.
+Do not create the 1.1.0-StS-log branch, implement changes or start testing during 1.0 development. When the 1.1 workstream is explicitly opened, port/review the saved delta against the then-current baseline and create matching commit-identified test builds. No speculative 1.0.x backport of StartSession lifecycle changes.
 
 ## Coordinated NCPU experiment
 
@@ -44,4 +44,4 @@ Acceptance: no regression in ordinary or Ultra connection, reconnection, USB/wir
 
 ## Handoff to NCPU workstream
 
-For 1.0.0 keep existing API v2 contract and historical preparation. Do not introduce the saved event-driven redesign or associated experimental request setting into production merely for this test. Plan matched `1.1.0-log` consumer build only when future experiment begins; independent request selection is for isolation, and final default/feature policy requires owner approval based on logs. Read this file and NWP HANDOFF.md when resuming.
+For 1.0.0 keep existing API v2 contract and historical preparation. Do not introduce the saved event-driven redesign or associated experimental request setting into production merely for this test. Plan matched `1.1.0-StS-log` consumer build only when future experiment begins; independent request selection is for isolation, and final default/feature policy requires owner approval based on logs. Read this file and NWP HANDOFF.md when resuming.
