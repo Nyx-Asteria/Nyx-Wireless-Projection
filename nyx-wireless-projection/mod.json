@@ -386,12 +386,10 @@
       "id": "projection"
     },
     {
-      "id": "bridge",
-      "when": "settings.bridge"
+      "id": "bridge"
     },
     {
-      "id": "audio",
-      "when": "settings.audio"
+      "id": "audio"
     }
   ],
   "feature_flags": [

@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.Looper;
 
 import com.broadcom.bt.hfdevice.hfbtcm.HfDeviceBTCMManager;
 import com.tcc.iap2.IIap2Service;
@@ -24,16 +25,16 @@ import hmgapi.hook.Points;
  * The Wireless mod in DiPO (the CarPlay app): its app part, linked against DiPO's
  * libraries (com.tcc.iap2, com.broadcom.bt). Wireless.appLoaded starts it.
  *
- * Native patches (in memory, the files stay stock): libCarPlayCore takes Wi-Fi sessions
- * ("bridge"); libCarPlayAudio offers AAC/Opus on Wi-Fi and libCarPlayUtils sends its
- * audio conversion to the mod's libleafiaaac.so ("audio").
+ * Native patches (in memory, the files stay stock): libCarPlayCore takes Wi-Fi sessions;
+ * libCarPlayAudio offers AAC/Opus on Wi-Fi and libCarPlayUtils sends its
+ * audio conversion to the mod's libleafiaaac.so.
  *
- * Bridge ("bridge"): wireless CarPlay's Bluetooth bridge (Bridge), plus what DiPO needs
+ * Bridge: wireless CarPlay's Bluetooth bridge (Bridge), plus what DiPO needs
  * for it: its own wireless CarPlay off (that's Hyundai's, not this one), its iAP2
  * listener ignoring the bridge's sessions, the reconnect crash fix and the first-connect
  * notice fix.
  *
- * Now Playing ("now_playing", with the bridge): song, artist and album art on wireless
+ * Now Playing: song, artist and album art on wireless
  * CarPlay, which DiPO only asks the phone for on USB (nowPlaying).
  *
  * Turn-by-turn is the projection-tbt mod's (Open-HMG/projection-tbt), wired or
@@ -72,7 +73,7 @@ public final class Dipo {
     static ModContext mod;
     static LoadedApp app;
     static volatile IIap2Service iap2;
-    static boolean bridge, nowPlaying;
+    private static AutoOpen autoOpen;
     /** Now Playing asked again this long after the CarPlay channel session comes up */
     static final long NP_DELAY = 1500;
     static Handler npHandler;
@@ -97,17 +98,16 @@ public final class Dipo {
     public static void start(ModContext m, LoadedApp a) {
         mod = m;
         app = a;
-        bridge = m.settingBoolean("bridge", true);
-        nowPlaying = bridge && m.settingBoolean("now_playing", true);
         CarPlayLog.on = m.settingBoolean("carplay_log", false);
         CarPlayLog.apply("start");
         // the CarPlay libraries, patched in memory once DiPO loads them (files stay stock)
-        if (bridge) m.nativePatch(a, "libCarPlayCore.so");   // AirPlay sessions over Wi-Fi
-        if (m.settingBoolean("audio", true)) {
-            m.nativePatch(a, "libCarPlayAudio.so");   // offer AAC and Opus on Wi-Fi
-            m.nativePatch(a, "libCarPlayUtils.so");   // its AudioConverter calls go to libleafiaaac.so
+        m.nativePatch(a, "libCarPlayCore.so");   // AirPlay sessions over Wi-Fi
+        m.nativePatch(a, "libCarPlayAudio.so");  // offer AAC and Opus on Wi-Fi
+        m.nativePatch(a, "libCarPlayUtils.so");  // AudioConverter calls go to libleafiaaac.so
+        if (m.settingBoolean("auto_open", true)) {
+            try { autoOpen = createAutoOpen(a.context); }
+            catch (Throwable t) { error("CarPlay: automatic opening unavailable", t); }
         }
-        if (!bridge) return;
         rgWatch();
         bridge();
         Intent i = new Intent(IAP2_ACTION);
@@ -155,6 +155,31 @@ public final class Dipo {
         System.setProperty(WIRELESS_UP, up ? "1" : "0");
     }
 
+    // RC4 foreground-only behavior; use the existing session callbacks, not a second hook.
+    private static AutoOpen createAutoOpen(final Context context) {
+        final Handler main = new Handler(Looper.getMainLooper());
+        return new AutoOpen(new AutoOpen.Host() {
+            @Override public boolean post(Runnable task) { return main.post(task); }
+            @Override public boolean wireless() { return Bridge.sCpWireless && !Bridge.sUsb; }
+            @Override public void launch() {
+                Intent intent = new Intent(Intent.ACTION_MAIN);
+                intent.addCategory(Intent.CATEGORY_LAUNCHER);
+                intent.setClassName("com.daudio.app.dipo", "com.daudio.app.dipo.ui.DipoActivity");
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (context.getPackageManager().resolveActivity(intent, 0) == null) {
+                    log("CarPlay: automatic opening skipped (stock activity unavailable)");
+                    return;
+                }
+                if (!wireless()) return;
+                context.startActivity(intent);
+                log("CarPlay: automatic opening requested");
+            }
+            @Override public void failed(Throwable t) {
+                error("CarPlay: automatic opening failed (session left untouched)", t);
+            }
+        });
+    }
+
     private static void bridge() {
         final ClassLoader cl = app.classLoader;
         Bridge.cl = cl;
@@ -179,10 +204,18 @@ public final class Dipo {
             protected void beforeHookedMethod(Param p) {
                 Bridge.onCpSessionStarted((Integer) p.args[0]);
             }
+            @Override
+            protected void afterHookedMethod(Param p) {
+                AutoOpen open = autoOpen;
+                if (open != null && !p.hasThrowable() && Integer.valueOf(1).equals(p.args[0])
+                        && Bridge.sCpWireless && !Bridge.sUsb) open.started();
+            }
         });
         mod.hook(cl, "dipo.carplay.session_finalized", new MethodHook() {
             @Override
             protected void beforeHookedMethod(Param p) {
+                AutoOpen open = autoOpen;
+                if (open != null) open.ended();
                 Bridge.onCpSessionFinalized((Integer) p.args[0]);
             }
         });
@@ -227,7 +260,7 @@ public final class Dipo {
                     Object manager = Points.get(cl, "dipo.iap2_client.manager", Points.get(cl, "dipo.iap2_listener.owner", p.thisObject));
                     Points.call(cl, "dipo.iap2.set_notify_on", null, manager, true);
                     npManager = manager;
-                    if (nowPlaying) nowPlaying(manager, true);
+                    nowPlaying(manager, true);
                     p.setResult(null);
                 } else if (c == Bridge.COMPONENT_BT_CARPLAY) {
                     p.args[0] = Bridge.COMPONENT_USB;
@@ -238,7 +271,7 @@ public final class Dipo {
             @Override
             protected void beforeHookedMethod(Param p) {
                 int c = (Integer) p.args[0];
-                if (nowPlaying && c == Bridge.COMPONENT_CARPLAY_CLIENT) {
+                if (c == Bridge.COMPONENT_CARPLAY_CLIENT) {
                     nowPlaying(Points.get(cl, "dipo.iap2_client.manager", Points.get(cl, "dipo.iap2_listener.owner", p.thisObject)), false);
                 }
                 if (Bridge.dipoIgnoreDisconnect(c)) p.setResult(null);
@@ -267,11 +300,9 @@ public final class Dipo {
                 }
             }, f);
         }
-        if (nowPlaying) {
-            HandlerThread t = new HandlerThread("hmgapi-cp-np");
-            t.start();
-            npHandler = new Handler(t.getLooper());
-        }
+        HandlerThread t = new HandlerThread("hmgapi-cp-np");
+        t.start();
+        npHandler = new Handler(t.getLooper());
         log("bridge: wireless CarPlay Bluetooth bridge in DiPO");
     }
 
@@ -314,7 +345,7 @@ public final class Dipo {
      */
     static void askAgain() {
         restartOnRgThread();
-        if (nowPlaying && npHandler != null) nowPlaying(npManager, true);
+        if (npHandler != null) nowPlaying(npManager, true);
     }
 
     private static void restartOnRgThread() {

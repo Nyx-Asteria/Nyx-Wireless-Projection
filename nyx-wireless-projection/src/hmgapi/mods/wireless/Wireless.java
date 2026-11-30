@@ -19,7 +19,7 @@ import hmgapi.hook.Points;
  * on the cluster and HUD moved to its own mod, projection-tbt (Open-HMG/projection-tbt),
  * which works for wired phones too; the two work together in DiPO (dipo/Dipo's header).
  *
- * Phone Projection menu (setting "menu"): with the wireless CarPlay/AA features
+ * Phone Projection menu: with the wireless CarPlay/AA features
  * on, HKMC_BtSettings opens the wireless projection page for Settings > Phone
  * Projection (no split screen, and only phones the stock wireless service paired).
  * Stock US/Canada opens Device Connections. On US/Canada units the hook on the
@@ -27,7 +27,7 @@ import hmgapi.hook.Points;
  * Through HMG-API's hook points (btsettings.projection_helper.*): HMG-API's map for
  * this car says what they are in this build.
  *
- * The car's "connect a phone" popup (same setting "menu"): Mobis_SystemPopup
+ * The car's "connect a phone" popup : Mobis_SystemPopup
  * (com.mobis.system) reads the wireless CarPlay/AA features when it starts, and with
  * either on its Settings button opens com.daudio.app.deviceconnections, an app only the
  * builds that ship wireless projection have. This mod turns those features on, so on the
@@ -36,7 +36,7 @@ import hmgapi.hook.Points;
  * own Device Connections page (what the button opens with the features off), only when
  * the unit has no such activity (hook point framework.activity.start_activity_for_result).
  *
- * USB drives (setting "usb_drives"): the Android Auto app (HKMC_GPM) starts a wired
+ * USB drives: the Android Auto app (HKMC_GPM) starts a wired
  * session for every USB_DEVICE_ATTACHED, so a USB drive (install stick, music) leaves
  * GalConnectionManager "Already AA Starting" with a wired start that never connects, and
  * wireless Android Auto is refused until the head unit restarts. The hook on
@@ -80,10 +80,10 @@ public final class Wireless extends ModEntry {
     @Override
     public void appLoaded(final ModContext mod, LoadedApp app) {
         if (IAP2.equals(app.packageName)) iap2(mod, app);
-        if (GPM.equals(app.packageName) && mod.settingBoolean("usb_drives", true)) usbDrives(mod, app);
-        if (BTSETTINGS.equals(app.packageName) && mod.settingBoolean("menu", true)) phoneProjectionMenu(mod, app);
-        if (SYSTEM_POPUP.equals(app.packageName) && mod.settingBoolean("menu", true)) popupSettings(mod, app);
-        if (DIPO.equals(app.packageName) && (mod.settingBoolean("bridge", true) || mod.settingBoolean("audio", true))) dipo(mod, app);
+        if (GPM.equals(app.packageName)) usbDrives(mod, app);
+        if (BTSETTINGS.equals(app.packageName)) phoneProjectionMenu(mod, app);
+        if (SYSTEM_POPUP.equals(app.packageName)) popupSettings(mod, app);
+        if (DIPO.equals(app.packageName)) dipo(mod, app);
     }
 
     /**
@@ -100,17 +100,15 @@ public final class Wireless extends ModEntry {
     }
 
     /**
-     * The iAP2 server. Shared CarPlay identity ("shared_identity"): other mods' vehicle
-     * identity goes into its identification. Bluetooth bridge ("bridge"): DiPO's bridge asks for an iAP2
+     * The iAP2 server. Shared CarPlay identity: other mods' vehicle
+     * identity goes into its identification. Bluetooth bridge: DiPO's bridge asks for an iAP2
      * session over Bluetooth (BT_ATTACHED / BT_DETACHED, from apps holding
      * BLUETOOTH_PRIVILEGED); a USB CarPlay attach ends it first, before the server's own
      * receiver handles that attach.
      */
     private void iap2(final ModContext mod, LoadedApp app) {
         final ClassLoader cl = app.classLoader;
-        if (mod.settingBoolean("shared_identity", true)) IdentityInstaller.install(mod, app, identity);
-        else mod.log("CarPlay identity sharing is off; contributions are not applied");
-        if (!mod.settingBoolean("bridge", true)) return;
+        IdentityInstaller.install(mod, app, identity);
         mod.hook(cl, "iap2.service.on_create", new MethodHook() {
             @Override
             protected void afterHookedMethod(Param p) {

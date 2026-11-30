@@ -204,6 +204,13 @@ def transaction_and_network(temp, sdk):
     # The keeper itself runs anyway: HMG-API keeps mods off cellular (its own HMGAPI_CELL chain).
     require(not unit.state("net.rules"), "default settings create no firewall rule")
 
+    unit.settings(bridge=False, audio=False, shared_identity=False, now_playing=False, menu=False, usb_drives=False)
+    unit.engine("apply")
+    require("projection nyx-wireless-projection" in unit.state("wifi.txt").splitlines(), "obsolete settings retain Projection AP")
+    require("prop/persist.iap2.iden.wireless=t" in (unit.root / "settings.txt").read_text(), "obsolete settings retain bridge properties")
+    require((unit.root / "system/lib/libleafiaaac.so").is_file(), "obsolete settings retain audio converter")
+    require(not unit.state("net.rules"), "obsolete settings do not enable firewall rules")
+
     unit.settings(aa_firewall=True)
     plan = unit.engine("plan")
     require("40515" in plan and "allow_network" not in plan,

@@ -121,17 +121,11 @@ Use the real HMG-API mod ID (`mod.id`) for every call. Invalid IDs, fields, conn
 or power values produce `IllegalArgumentException`; constructors validate values before
 anything reaches the native serializer.
 
-## Wireless setting and failure behavior
+## Provider and failure behavior
 
-The **Shared CarPlay identity** Wireless setting is on by default and takes effect after a
-head-unit restart.
+NWP always publishes and installs the shared identity provider while enabled. No contribution preserves the stock identity behavior. The old shared_identity switch is not a supported setting.
 
-When it is off, Wireless still publishes the API and accepts contributions, but does not
-install or update the native identity serializer. This lets consumer mods start normally
-and makes their API activity visible for diagnosis. Ordinary Wireless CarPlay and Android
-Auto behavior is independent of this feature.
-
-Native identity setup is also fail-open: Wireless logs an error and continues its normal
+Native identity setup is fail-open: Wireless logs an error and continues its normal
 projection behavior. It retries when the iAP2 native library was simply not initialized
 at the first app-load callback.
 

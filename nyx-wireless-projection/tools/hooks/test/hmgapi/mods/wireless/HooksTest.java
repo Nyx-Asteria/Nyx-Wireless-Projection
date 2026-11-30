@@ -70,7 +70,9 @@ public final class HooksTest {
         check("not a wired start (startMode 2): untouched", !h.before(null, galStart(2, new UsbDevice(8))));
         check("another service: untouched", !h.before(null, new Intent("x").setClassName(Wireless.GPM, "Other").putExtra("startMode", 1).putExtra("device", new UsbDevice(8))));
         check("no component: untouched", !h.before(null, new Intent("x")));
-        eq("usb_drives off: no hook", "[]", keys(load(Wireless.GPM, "usb_drives")));
+        check("pure hub: dropped", h.before(null, galStart(1, new UsbDevice(9))));
+        check("hub with vendor interface: starts", !h.before(null, galStart(1, new UsbDevice(9, 255))));
+        eq("obsolete usb_drives false cannot disable guard", keys(m), keys(load(Wireless.GPM, "usb_drives")));
     }
 
     static void iap2() throws Throwable {
@@ -106,10 +108,10 @@ public final class HooksTest {
         check("attach while another session is up: ignored", Wireless.btComponent == 0 && !Points.calls.toString().contains("receive_connect"));
         Points.answers.clear();
         // settings
-        eq("bridge off: no bridge hooks", "[]", keys(load(Wireless.IAP2, "bridge")));
+        eq("obsolete bridge false cannot disable hooks", keys(m), keys(load(Wireless.IAP2, "bridge")));
         IdentityInstaller.installs = 0;
         load(Wireless.IAP2, "shared_identity");
-        eq("shared_identity off: not installed", 0, IdentityInstaller.installs);
+        eq("obsolete shared_identity false cannot disable provider", 1, IdentityInstaller.installs);
     }
 
     static void menu() throws Throwable {
@@ -131,7 +133,7 @@ public final class HooksTest {
         Points.calls.clear();
         check("other regions: stock", !h.before(null, c) && Points.calls.isEmpty());
         Car.region = Car.REGION_US;
-        eq("menu off: no hook", "[]", keys(load(Wireless.BTSETTINGS, "menu")));
+        eq("obsolete menu false cannot disable correction", keys(m), keys(load(Wireless.BTSETTINGS, "menu")));
     }
 
     static void popup() throws Throwable {
@@ -146,14 +148,14 @@ public final class HooksTest {
         i = new Intent("x").setClassName(Wireless.INTEGRATED_PKG, Wireless.INTEGRATED_CLASS);
         h.before(c, i);
         eq("a build with that app: as stock", Wireless.INTEGRATED_CLASS, i.getComponent().getClassName());
-        eq("menu off: no popup hook", "[]", keys(load(Wireless.SYSTEM_POPUP, "menu")));
+        eq("obsolete menu false cannot disable popup correction", keys(m), keys(load(Wireless.SYSTEM_POPUP, "menu")));
     }
 
     static void dipo() {
         ModContext m = load(Wireless.DIPO);
         eq("DiPO: its app part starts, no hooks from here", "1 []", m.dipoStarts + " " + keys(m));
         m = load(Wireless.DIPO, "bridge", "audio");
-        eq("bridge and audio off: no DiPO part", 0, m.dipoStarts);
+        eq("obsolete bridge/audio false cannot disable DiPO", 1, m.dipoStarts);
         check("no turn-by-turn hooks in GPM (projection-tbt's)", !keys(load(Wireless.GPM)).toString().contains("navigation"));
     }
 }

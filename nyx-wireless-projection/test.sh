@@ -63,11 +63,10 @@ check "the bridge is hooks: DiPO untouched" "" "$(echo "$out" | grep HKMC_DiPO)"
 
 printf '{"bridge": false}\n' > $R/data/hmgapi/settings/nyx-wireless-projection.json
 eng apply
-check "settings change rebuilds" 0 $rc
+check "obsolete setting is harmless on apply" 0 $rc
 [ $rc = 0 ] || echo "$out"
-check "no Wi-Fi client feature" no "$([ -f $R/system/etc/permissions/android.hardware.wifi.xml ] && echo yes || echo no)"
-has "bridge off: its props back" "prop/persist.ium.support=carplay" "$(cat $R/settings.txt)"
-check "bridge off: iap2 prop gone" "" "$(grep iap2.iden $R/settings.txt || true)"
+has "projection property retained" "prop/persist.ium.support=carplay" "$(cat $R/settings.txt)"
+has "bridge property retained" "prop/persist.iap2.iden.wireless=t" "$(cat $R/settings.txt)"
 
 eng restore
 check "restore exit" 0 $rc

@@ -10,11 +10,11 @@ Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, b
 - Shared CarPlay identity provider; original optional StartSession restoration is planned.
 - Device Connections and missing-activity popup corrections, USB storage/hub guard, Now Playing recovery.
 - Independent navigation guidance (Standalone TBT); no integrated TBT implementation.
-- Automatic CarPlay opening and consolidated diagnostics are planned for the initial stable release.
+- Automatic CarPlay opening (default on), independent firewall workarounds (default off), and the existing native diagnostic switch (default off). Consolidated recording and USB export are still under development.
 
 ## Installation and migration
 
-See [migration instructions](docs/MIGRATION.md). NWP's mod ID is `nyx-wireless-projection`. Never co-install legacy WCP. Do not install unsigned source archives. Stable releases will use the existing permanent fork signing identity. Current development source retains upstream settings until the settings audit is implemented.
+See [migration instructions](docs/MIGRATION.md). NWP's mod ID is `nyx-wireless-projection`. Never co-install legacy WCP. Do not install unsigned source archives. Stable releases will use the existing permanent fork signing identity. The six internal controls are now automatic; the diagnostic switch will be updated when the new recorder is ready.
 
 ## Compatibility and development
 
