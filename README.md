@@ -7,7 +7,7 @@ Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, b
 ## Scope
 
 - Wireless Bluetooth/Wi-Fi projection and audio using HMG-API Projection AP.
-- Shared CarPlay identity provider; original optional StartSession restoration is planned.
+- Shared CarPlay identity provider; original optional StartSession restored for the verified K5 fingerprint, pending vehicle validation.
 - Device Connections and missing-activity popup corrections, USB storage/hub guard, Now Playing recovery.
 - Independent navigation guidance (Standalone TBT); no integrated TBT implementation.
 - Automatic CarPlay opening (default on), independent firewall workarounds (default off), and the existing native diagnostic switch (default off). Consolidated recording and USB export are still under development.

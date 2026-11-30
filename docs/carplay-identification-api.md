@@ -9,7 +9,7 @@ responsible for vehicle profiles, theme assets, display code or CarPlay session 
 
 ## Add the dependency
 
-Declare NWP in the consumer's `mod.json`. The initial NWP contract is API v2; the historical optional StartSession registration and codec are restored; runtime preparation is not yet enabled:
+Declare NWP in the consumer's `mod.json`. The initial NWP contract is API v2; the historical optional StartSession registration and runtime preparation are restored:
 
 ```json
 {
@@ -152,4 +152,4 @@ major version rather than being guessed from the runtime object.
 
 ## Optional StartSession registration
 
-The API v2 overload `registerTheme(owner, theme, true)` records the owner's request for the historical early session extension. The two-argument method and explicit `false` request full-tuple identification only. Owner withdrawal clears the request; other mods cannot replace it. This checkpoint records intent only; runtime pre-connect preparation is pending, and registration does not imply negotiation success. The existing EV vehicle-contribution constraints are unchanged. Gasoline K5 consumers may register only the theme; do not invent EV connectors.
+The API v2 overload `registerTheme(owner, theme, true)` records the owner's request for the historical early session extension. The two-argument method and explicit `false` request full-tuple identification only. Owner withdrawal clears the request; other mods cannot replace it. The provider prepares the optional extension before Bluetooth component 4 connects and rechecks during identification. It requires the exact K5 model/iAP2 fingerprint, mapped connect/disconnect points, actual active mode-2 Projection AP, connectivity fields and local receiver facts. If any are missing, full-tuple identification and ordinary startup continue. No added delay or background polling. Component changes and withdrawal clear the native payload. Native slot remains installed but inactive until process restart, and an in-flight response may finish. Registration and native arming do not imply phone acceptance; vehicle validation is outstanding. The existing EV vehicle-contribution constraints are unchanged. Gasoline K5 consumers may register only the theme; do not invent EV connectors.
