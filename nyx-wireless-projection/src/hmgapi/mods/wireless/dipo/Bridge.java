@@ -213,7 +213,7 @@ final class Bridge {
                         return;
                     }
                     // the projection AP for the iPhone to join: HMG-API's (the car may have turned it off since boot)
-                    Wifi.projectionAp(c, "wireless-carplay-aa");
+                    Wifi.projectionAp(c, "nyx-wireless-projection");
                     Intent i = new Intent(ACTION_ATTACH);
                     i.setPackage(IAP2_PKG);
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);

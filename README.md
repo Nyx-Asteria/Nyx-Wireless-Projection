@@ -1,111 +1,30 @@
-# Wireless CarPlay + Android Auto for HMG-API
+# Nyx Wireless Projection
 
-Use wireless CarPlay and Android Auto on a compatible Gen5W head unit through the
-car's own Wi-Fi hotspot.
+Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, built on Open-HMG's wireless-only foundation.
 
-> **Turn-by-turn moved (from 3.0).** Your phone's directions on the instrument cluster
-> and HUD are now their own mod,
-> [Phone Turn-by-Turn](https://github.com/Open-HMG/projection-tbt), which works
-> for wired phones too. Install it next to this one to keep them, after updating this mod
-> to 3.0 (next to 2.x, which still has the same hooks, it would turn this mod off). It takes
-> over the turn-by-turn settings you had here. Versions 2.x of this mod still include
-> turn-by-turn. **3.0 is set up but not released**, and hasn't been on
-> a car yet.
+**1.0.0 development source — not a published stable release.** The initial validation target is Kia K5 DL322 USA 260507. Upstream compatibility selectors and patch resources are retained pending audit; upstream car reports are not NWP vehicle verification.
 
-[Download the mod](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases) ·
-[Confirmed cars](#confirmed-cars) ·
-[Install and connect](#install-and-connect) ·
-[Get help](#troubleshooting)
+## Scope
 
-## Confirmed cars
+- Wireless Bluetooth/Wi-Fi projection and audio using HMG-API Projection AP.
+- Shared CarPlay identity provider; original optional StartSession restoration is planned.
+- Device Connections and missing-activity popup corrections, USB storage/hub guard, Now Playing recovery.
+- Independent navigation guidance (Standalone TBT); no integrated TBT implementation.
+- Automatic CarPlay opening and consolidated diagnostics are planned for the initial stable release.
 
-These are the model, region and firmware combinations with documented on-car
-results. Check the six-digit firmware suffix under **Settings → General →
-Software info**. The mod requires a Gen5W head unit with Wi-Fi hardware and an
-enabled HMG-API hook map. [HMG-API supported cars and hook maps](https://github.com/Open-HMG/HMG-API/wiki/Supported-cars)
+## Installation and migration
 
-| Car | Region | Firmware |
-| --- | --- | --- |
-| Kia EV6 (`CVEV`) | USA | `260507` |
-| Hyundai Ioniq 5 (`NEEV`, `NEEV23`) | USA | `260507` |
-| Hyundai Ioniq 6 (`CEEV`) | USA | `260507`, `260903` |
-| Hyundai Ioniq 6 (`CEEV`) | Canada | `260206`, `260903` |
-| Hyundai Elantra N (`CN7NPE`) | USA | `260903` |
-| Kia K5 | USA | `260507` |
+See [migration instructions](docs/MIGRATION.md). NWP's mod ID is `nyx-wireless-projection`. Never co-install legacy WCP. Do not install unsigned source archives. Stable releases will use the existing permanent fork signing identity. Current development source retains upstream settings until the settings audit is implemented.
 
-For the full list of model codes and firmware the installer accepts, see
-[`system` in the mod manifest](wireless-carplay-aa/mod.json#L21).
+## Compatibility and development
 
-## Install and connect
+K5 260507 is the first validation target; K5 260903 and Android Auto are unverified for this reconstruction. Broader upstream selectors remain available in the manifest, not a claim of tested NWP compatibility.
 
-1. Install or update HMG-API. Mod version **3.0** requires **HMG-API
-   1.1.0-rc.8 or newer**. [HMG-API installation guide](https://github.com/Open-HMG/HMG-API/wiki/Installing-HMG-API)
-2. Download `wireless-carplay-aa-<version>.zip` and copy it, still zipped, into
-   `HMGAPI/updates/` on a USB stick. [Mod releases](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases)
-3. Plug in the stick. In HMG-API, select **Check USB updates**, then **Wireless
-   CarPlay + Android Auto**. On the main screen, tap **Apply changes**. Restart the
-   head unit if prompted.
-4. Remove the installation stick. If the phone was already paired, delete it
-   from **Device Connections** on the head unit. On the phone, forget the car in
-   Bluetooth and remove it from CarPlay or Android Auto settings.
-5. With Bluetooth and Wi-Fi on, open **Phone Projection → Device Connections**
-   on the head unit and pair the phone.
+See [HANDOFF.md](HANDOFF.md), [development audit](docs/NWP-1.0-AUDIT.md), [identity API](docs/carplay-identification-api.md), and [contributing](CONTRIBUTING.md). Upstream optional navigation interoperability is described in [TBT contract](docs/tbt-contract.md); our STBT does not depend on it.
 
-**Alternative NEMESIS installation path**
-Users can extract `wireless-carplay-aa-<version>-nemesis.zip` to the
-root of a USB stick and confirm the install in NEMESIS Manager. HMG-API must
-already be installed. The guide also covers adb, updates and removal.
-[Installing and removing mods](https://github.com/Open-HMG/HMG-API/wiki/Installing-and-removing-mods)
+## Upstream provenance
 
-Updates require the same author key as the installed copy. If you installed a
-test build signed with a different key, remove it and apply the removal before
-installing the release. To uninstall an app-installed copy, choose **Remove**
-in HMG-API and tap **Apply changes** to restore the files the mod changed.
-
-## Features and settings
-
-Open the mod in HMG-API to change its settings. Tap **Save settings** before
-**Apply changes**, then restart the head unit if prompted.
-
-- **Wireless CarPlay audio and Now Playing** add music and Siri over Wi-Fi and
-  refresh song, artist and album art after connection.
-- **Phone Projection** opens **Device Connections** from the settings menu on US
-  and Canadian builds. USB drives and hubs can stay plugged in without
-  triggering wired Android Auto.
-- **Turn-by-turn directions** on the cluster and HUD come from the
-  [Phone Turn-by-Turn](https://github.com/Open-HMG/projection-tbt) mod. With both
-  installed, this mod keeps the iPhone's route guidance flowing after wireless CarPlay's
-  Bluetooth-to-Wi-Fi handover. [How the two mods work together](docs/tbt-contract.md)
-- **Experimental: Park and reconnect** ends the wireless session when you park and leave so
-  calls and audio return to your phone. When you start the car, the head unit
-  asks the last phone to reconnect. Pick another phone in **Device Connections**
-  to switch.
-
-## Troubleshooting
-
-- **Your phone finds the car but won't connect.** Try the hotspot firewall
-  option for CarPlay or Android Auto in the mod's settings. Both options are off
-  by default. Tap **Save settings**, then **Apply changes**, and retry.
-  [CarPlay setup notes](docs/cn7npe-usa-260903.md) ·
-  [Android Auto setup notes](docs/ioniq6-can-260206.md)
-- **HMG-API says the hook map is missing.** Send a Car Report to
-  [HMG-API](https://github.com/Open-HMG/HMG-API/issues/new/choose).
-- **Need more help?** Use **Add my car** if the car or firmware is missing from
-  the mod manifest. For a bug, include your car, firmware, phone and installed
-  versions. Attach a Car Report if you can.
-  [Open a mod issue](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/issues/new/choose) ·
-  [Export a Car Report](https://github.com/Open-HMG/HMG-API/wiki/Car-Report)
-
-## Hook points this mod is waiting for
-
-| For | Point | Where it stands |
-|---|---|---|
-| The USB port's power cycle a few seconds into a wireless CarPlay session (issue #372 in HMG-API) | `dipo.service.reset_usb` | [HMG-API #392](https://github.com/Open-HMG/HMG-API/pull/392), open |
-
-## Contributing
-
-Build and test the mod, add hook points, or integrate another mod with the
-CarPlay identification API. [Contributor guide](CONTRIBUTING.md)
+Based on [Open-HMG/hmgapi-wireless-cp-aa PR #124](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/pull/124) at `67bbfdc05599450fa503f3d8d42f43542333d011`. Migration documentation adapted from [PR #125](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/pull/125) at `051941fc02865121210368a5159972aeb0d9c0ba`. Both were open at the time of integration.
 
 ## Credits
 

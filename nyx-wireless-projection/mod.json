@@ -1,19 +1,21 @@
 {
-  "id": "wireless-carplay-aa",
-  "name": "Wireless CarPlay + Android Auto",
-  "version": "3.0.0-beta.1",
-  "hmgapi": ">=1.1.0-rc.8",
+  "id": "nyx-wireless-projection",
+  "name": "Nyx Wireless Projection",
+  "version": "1.0.0",
+  "hmgapi": ">=1.1.0",
   "authors": [
-    "VysseCodes"
+    "VysseCodes",
+    "Nyx-Asteria"
   ],
   "license": "AGPL-3.0",
-  "repo": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
+  "repo": "https://github.com/Nyx-Asteria/hmgapi-wireless-cp-aa",
   "nemesis_conflicts": [
     "wireless.projection",
     "projection.tbt",
-    "enhanced.projection"
+    "enhanced.projection",
+    "hmgapi.wireless-carplay-aa"
   ],
-  "description": "Wireless CarPlay and Android Auto on the head unit's hotspot. Turn-by-turn on the cluster and HUD is the Phone Turn-by-Turn mod (projection-tbt).",
+  "description": "Wireless CarPlay and Android Auto using the head unit's Projection AP. Independent navigation guidance is available through Standalone TBT; no integrated TBT. Development source, not a published 1.0.0.",
   "api": {
     "packages": [
       "hmgapi.mods.wireless.api"
@@ -517,5 +519,8 @@
         "when": "settings.cp_firewall"
       }
     ]
-  }
+  },
+  "conflicts": [
+    "wireless-carplay-aa"
+  ]
 }

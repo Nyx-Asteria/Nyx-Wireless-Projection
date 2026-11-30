@@ -1,11 +1,10 @@
 # How the Wireless mod and the Phone Turn-by-Turn mod work together
 
-The Wireless CarPlay + Android Auto mod (`wireless-carplay-aa`, 3.0 or newer, this
-repository) and the Phone Turn-by-Turn mod (`projection-tbt`,
+Nyx Wireless Projection (`nyx-wireless-projection`, planned 1.0.0) and the Phone Turn-by-Turn mod (`projection-tbt`,
 [Open-HMG/projection-tbt](https://github.com/Open-HMG/projection-tbt)) don't
 require each other. A car can have either one, or both. Android Auto needs nothing between
 them. In the CarPlay app (DiPO) they share one problem, and agree on four things to solve it.
-This page is the one description of that agreement; the turn-by-turn repository links here.
+This is the optional inherited upstream contract. Our Standalone TBT does not implement it and remains independent; no new contract participation is required.
 
 > Not yet checked on a car. Both sides are host-tested; the agreement itself has only
 > been read through, not run in DiPO.
@@ -53,11 +52,7 @@ All of it lives inside DiPO's process. Names are constants in each mod's `dipo/D
 
 ## Installing them
 
-Update the Wireless mod to 3.0 before installing the turn-by-turn mod. The turn-by-turn mod
-conflicts with Wireless 2.x, which still carries the same hooks, and of two mods that
-conflict the first in load order loads: `projection-tbt` comes before
-`wireless-carplay-aa` by id, so next to 2.x it is the Wireless mod that is turned off (its
-hooks don't load; 2.2's are also refused for `framework.navigation_cluster.update_tbt_info`).
+See [NWP migration](MIGRATION.md). Keep one wireless provider and one navigation publisher. Neither NWP nor STBT requires the other.
 
 ## Why not `requires`
 

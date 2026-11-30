@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="cn7npe-wireless-test-") as temporary:
     work = Path(temporary)
     root = work / "unit"
     data = root / "data/hmgapi"
-    shutil.copytree(MOD, data / "mods/wireless-carplay-aa",
+    shutil.copytree(MOD, data / "mods/nyx-wireless-projection",
                     ignore=shutil.ignore_patterns("tools", "test.sh"))
     cfg = root / "system/onebin" / ONEBIN / "featurexml.cfg"
     write(cfg, STOCK)
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix="cn7npe-wireless-test-") as temporary:
             for port in ports[family]}
     expected["6/filter/HMGAPI_IN"].add("-i wlan0 -s fe80::/10 -p icmpv6 -j ACCEPT")
     firewall = Firewall(SimpleNamespace(root=root, data=data))
-    write(data / "settings/wireless-carplay-aa.json", '{"cp_firewall": true}\n')
+    write(data / "settings/nyx-wireless-projection.json", '{"cp_firewall": true}\n')
     plan = engine(root, "plan")
     assert "left out" not in plan and "allow_network" not in plan
     engine(root, "apply")
@@ -118,20 +118,20 @@ with tempfile.TemporaryDirectory(prefix="cn7npe-wireless-test-") as temporary:
     firewall.once()
     assert firewall.read()["6/filter/INPUT"][0] == "-j HMGAPI_IN"
     firewall.ipt("-D", "INPUT", "-i", "wlan0", "-j", "DROP", version=6)
-    write(data / "settings/wireless-carplay-aa.json", '{"cp_firewall": false}\n')
+    write(data / "settings/nyx-wireless-projection.json", '{"cp_firewall": false}\n')
     engine(root, "apply")
     firewall.once()
     firewall.restored()
-    write(data / "settings/wireless-carplay-aa.json", '{"cp_firewall": true}\n')
+    write(data / "settings/nyx-wireless-projection.json", '{"cp_firewall": true}\n')
     engine(root, "apply")
     firewall.once()
-    (data / "mods/wireless-carplay-aa/.disabled").touch()
+    (data / "mods/nyx-wireless-projection/.disabled").touch()
     engine(root, "apply")
     firewall.once()
     firewall.restored()
     assert snapshot(root / "system") == before
-    (data / "mods/wireless-carplay-aa/.disabled").unlink()
-    write(data / "settings/wireless-carplay-aa.json", '{"cp_firewall": false}\n')
+    (data / "mods/nyx-wireless-projection/.disabled").unlink()
+    write(data / "settings/nyx-wireless-projection.json", '{"cp_firewall": false}\n')
     engine(root, "apply")
     print("ok    CN7NPE: opt-in CarPlay rules are local, restored after resets and removed on toggle/disable")
 
@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory(prefix="cn7npe-wireless-test-") as temporary:
     subprocess.run(["sh", str(SDK / "bin/mknemesismod.sh"), str(package), str(work)], check=True,
                    capture_output=True, text=True)
     version = json.loads((MOD / "mod.json").read_text())["version"]
-    with zipfile.ZipFile(work / ("wireless-carplay-aa-" + version + "-nemesis-package.zip")) as archive:
+    with zipfile.ZipFile(work / ("nyx-wireless-projection-" + version + "-nemesis-package.zip")) as archive:
         fields = dict(line.split("=", 1) for line in archive.read("NEMESIS.data").decode().splitlines()
                       if "=" in line)
         # NEMESIS before 1.16.9 takes at most 255 characters, so the SDK widens a long list (here to

@@ -1,6 +1,6 @@
 # CarPlay identification API
 
-Wireless CarPlay + Android Auto owns the native patch and serializer for the iAP2
+Nyx Wireless Projection owns the native patch and serializer for the iAP2
 accessory-identification message. A consumer mod owns only the semantic facts it knows,
 such as an EV's name, engine type and charging connectors or a CarPlay theme identifier.
 
@@ -9,13 +9,12 @@ responsible for vehicle profiles, theme assets, display code or CarPlay session 
 
 ## Add the dependency
 
-Declare Wireless in the consumer's `mod.json`. Version `2.2.0-rc.4` is the first Wireless
-release that contains this API:
+Declare NWP in the consumer's `mod.json`. The initial NWP contract is API v2; the optional historical StartSession extension is still planned, not present in this checkpoint:
 
 ```json
 {
   "requires": [
-    "wireless-carplay-aa >=2.2.0-rc.4 <3.0.0"
+    "nyx-wireless-projection >=1.0.0 <2.0.0"
   ]
 }
 ```
@@ -24,7 +23,7 @@ release that contains this API:
 class loader can see Wireless's exported `hmgapi.mods.wireless.api` package.
 
 Compile against
-[`CarPlayIdentification.java`](../wireless-carplay-aa/src/hmgapi/mods/wireless/api/CarPlayIdentification.java)
+[`CarPlayIdentification.java`](../nyx-wireless-projection/src/hmgapi/mods/wireless/api/CarPlayIdentification.java)
 or a jar containing that class as a **compile-only** dependency. Do not package a second
 copy of `hmgapi.mods.wireless.api` in the consumer's hooks jar. At runtime the class must
 come from the required Wireless mod. One useful package check is:
@@ -51,7 +50,7 @@ public final class ExampleConsumer extends ModEntry {
     @Override
     public void zygoteInit(ModContext mod) {
         identity = (CarPlayIdentification) mod.use(
-                "wireless-carplay-aa", CarPlayIdentification.SERVICE);
+                "nyx-wireless-projection", CarPlayIdentification.SERVICE);
         if (identity == null) {
             mod.log("CarPlay identification API was not published");
             return;
@@ -152,7 +151,7 @@ retry and native failure messages are logged separately under `CarPlay identific
 ## API surface
 
 The exported contract is
-[`CarPlayIdentification`](../wireless-carplay-aa/src/hmgapi/mods/wireless/api/CarPlayIdentification.java).
+[`CarPlayIdentification`](../nyx-wireless-projection/src/hmgapi/mods/wireless/api/CarPlayIdentification.java).
 `API_VERSION` is currently `2`. Compatibility should be expressed primarily through the
 consumer's Wireless version range: a future incompatible API belongs in a new Wireless
 major version rather than being guessed from the runtime object.

@@ -66,7 +66,7 @@ class Unit:
     def __init__(self, root, sdk, product=PRODUCT, synthetic=True):
         self.root, self.sdk, self.product = root, sdk, product
         self.data = root / "data/hmgapi"
-        self.mod = self.data / "mods/wireless-carplay-aa"
+        self.mod = self.data / "mods/nyx-wireless-projection"
         shutil.copytree(MOD, self.mod, ignore=shutil.ignore_patterns("tools", "test.sh"))
         self.cfg = root / "system/onebin" / ONEBIN / "featurexml.cfg"
         write(self.cfg, STOCK_CFG)
@@ -83,7 +83,7 @@ class Unit:
                                  md5(text.encode("utf-8")))
 
     def settings(self, **settings):
-        write(self.data / "settings/wireless-carplay-aa.json", json.dumps(settings))
+        write(self.data / "settings/nyx-wireless-projection.json", json.dumps(settings))
 
     def state(self, name):
         path = self.data / "state" / name
@@ -191,7 +191,7 @@ def transaction_and_network(temp, sdk):
             "CAN 260206 plan passes both selectors without overrides and leaves /system unchanged")
     unit.engine("apply")
     require(unit.cfg.read_text() == PATCHED_CFG, "apply keeps unrelated feature lines intact")
-    require("projection wireless-carplay-aa" in unit.state("wifi.txt").splitlines(),
+    require("projection nyx-wireless-projection" in unit.state("wifi.txt").splitlines(),
             "apply requests the projection AP from HMG-API")
     require(any(service.startswith("hmgapi wifi root boot yes ")
                 for service in unit.state("services.txt").splitlines()),
@@ -240,7 +240,7 @@ def transaction_and_network(temp, sdk):
     fw.once()
     fw.restored()
     require(snapshot(unit.root / "system") == before, "disabling restores every original /system byte")
-    require("projection wireless-carplay-aa" not in unit.state("wifi.txt").splitlines(),
+    require("projection nyx-wireless-projection" not in unit.state("wifi.txt").splitlines(),
             "disabling withdraws the projection AP request")
     require(not (unit.root / "settings.txt").read_text(), "disabling restores original properties")
 

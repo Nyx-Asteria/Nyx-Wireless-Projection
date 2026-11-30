@@ -1,12 +1,12 @@
 # Ioniq 6 offline integration tests
 
-`wireless-carplay-aa/test.sh` runs `integration.py` before its optional private-stock
+`nyx-wireless-projection/test.sh` runs `integration.py` before its optional private-stock
 checks, so CI always exercises this suite. It needs Python 3, Bash, Java and the
 HMG-API 1.1.0-beta.1 mod SDK; it does not use ADB, a head unit, root, or the host's
 firewall.
 
 ```sh
-HMGAPI_SDK=/path/to/sdk python3 wireless-carplay-aa/tools/ioniq6/integration.py
+HMGAPI_SDK=/path/to/sdk python3 nyx-wireless-projection/tools/ioniq6/integration.py
 ```
 
 The suite runs the SDK's actual engine and its generated network keeper against
@@ -37,7 +37,7 @@ provide a private stock tree with `app/`, `lib/` and
 `onebin/ceev_ca/featurexml.cfg`. A parent containing `system/` also works:
 
 ```sh
-HMGAPI_SDK=/path/to/sdk python3 wireless-carplay-aa/tools/ioniq6/integration.py \
+HMGAPI_SDK=/path/to/sdk python3 nyx-wireless-projection/tools/ioniq6/integration.py \
   --stock /private/path/to/ceev/system
 ```
 

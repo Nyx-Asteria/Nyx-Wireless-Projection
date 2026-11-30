@@ -31,7 +31,9 @@ W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 unzip -q "$Z" -d "$W"
 signing verify "$W" "$UUID"
-cmp "$MOD/files/libcarplayidentity.so" "$W/files/libcarplayidentity.so"
+packaged_native=$(find "$W" -type f -name libcarplayidentity.so)
+test -n "$packaged_native"
+cmp "$MOD/files/libcarplayidentity.so" "$packaged_native"
 sh "$SDK/bin/mknemesismod.sh" "$Z" out/dist
 mkdir -p out/assets
 cp "$Z" "out/dist/$ID-$VERSION-nemesis.zip" "out/dist/$ID-$VERSION-nemesis-package.zip" out/assets/

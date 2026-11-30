@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the generic CarPlay identification serializer owned by wireless-carplay-aa.
+# Build the generic CarPlay identification serializer owned by nyx-wireless-projection.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:-$HERE/../../files/libcarplayidentity.so}

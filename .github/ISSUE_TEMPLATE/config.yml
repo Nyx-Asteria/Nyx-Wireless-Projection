@@ -5,7 +5,7 @@ contact_links:
     about: Problems that aren't this mod's go to HMG-API.
   - name: Turn-by-turn on the cluster or HUD (the Phone Turn-by-Turn mod)
     url: https://github.com/Open-HMG/projection-tbt/issues/new/choose
-    about: From 3.0 turn-by-turn is its own mod; its problems go to its repository.
+    about: Optional upstream navigation package; our Standalone TBT is independent.
   - name: Install guide and help
     url: https://github.com/Open-HMG/HMG-API/wiki
     about: Installing, removing, and fixing common problems.

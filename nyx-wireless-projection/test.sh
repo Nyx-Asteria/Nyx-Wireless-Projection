@@ -5,7 +5,7 @@
 # set's expect list (the engine checks), props go live, nothing touches
 # build.prop; restore must give back every stock byte.
 # Runs with the HMG-API mod SDK (HMGAPI_SDK, set by the mod workflow).
-#   HMGAPI_SDK=<sdk> wireless-carplay-aa/test.sh [stock dir] [product] [onebin]
+#   HMGAPI_SDK=<sdk> nyx-wireless-projection/test.sh [stock dir] [product] [onebin]
 set -e
 M=$(cd "$(dirname "$0")" && pwd)
 S=${1:-$HOME/hmg-private/stock/ev6}
@@ -16,8 +16,8 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 R=$T/root
 . "${HMGAPI_SDK:?set HMGAPI_SDK to the unpacked HMG-API mod SDK}/test/lib.sh"
 # its NEMESIS package refuses the NEMESIS packages that change what it changes (mod.json "nemesis_conflicts")
-d=$(HMGAPI_NEMESIS_CONFLICTS=/dev/null python3 "$HMGAPI_SDK/bin/nemesis-meta.py" depends hmgapi.wireless-carplay-aa 'hmgapi@>=1.0' --mod "$M/mod.json")
-if [ "$d" = "hmgapi@>=1.0,!wireless.projection,!projection.tbt,!enhanced.projection" ]; then echo "ok    NEMESIS package refuses wireless.projection, projection.tbt and enhanced.projection"
+d=$(HMGAPI_NEMESIS_CONFLICTS=/dev/null python3 "$HMGAPI_SDK/bin/nemesis-meta.py" depends hmgapi.nyx-wireless-projection 'hmgapi@>=1.0' --mod "$M/mod.json")
+if [ "$d" = "hmgapi@>=1.0,!wireless.projection,!projection.tbt,!enhanced.projection,!hmgapi.wireless-carplay-aa" ]; then echo "ok    NEMESIS package refuses wireless.projection, projection.tbt and enhanced.projection"
 else echo "FAIL  NEMESIS package depends: [$d]"; exit 1; fi
 python3 "$M/tools/ioniq6/integration.py"
 [ -d "$S/app" ] || { echo "no stock tree at $S (skipped)"; exit 0; }
@@ -61,7 +61,7 @@ has "hotspot feature: HMG-API's file" '<feature name="com.hkmc.software.wifihots
 check "featurexml: hotspot line not live" "" "$(grep -x -- '-/system/etc/permissions/com.hkmc.software.wifihotspot.xml' $R/system/onebin/$ONEBIN/featurexml.cfg || true)"
 check "the bridge is hooks: DiPO untouched" "" "$(echo "$out" | grep HKMC_DiPO)"
 
-printf '{"bridge": false}\n' > $R/data/hmgapi/settings/wireless-carplay-aa.json
+printf '{"bridge": false}\n' > $R/data/hmgapi/settings/nyx-wireless-projection.json
 eng apply
 check "settings change rebuilds" 0 $rc
 [ $rc = 0 ] || echo "$out"
