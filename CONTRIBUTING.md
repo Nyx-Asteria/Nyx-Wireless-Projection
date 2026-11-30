@@ -24,7 +24,7 @@ Reports, hook maps) go to [HMG-API](https://github.com/Open-HMG/HMG-API/issues/n
 
 ## Releases (maintainers)
 
-Stable versions only: 1.0.x maintenance, 1.1.x feature generation, major upstream integrations as major versions. Internal artifacts are commit-identified. No automatic publication during reconstruction. Use the guarded `.github/nwp-build.sh` helper once the pinned SDK and existing signing pair are available. Final publishing workflow requires validated source, full release notes and vehicle acceptance. See HANDOFF.md.
+Stable versions only: 1.0.x maintenance, 1.1.x feature generation, major upstream integrations as major versions. Internal artifacts are commit-identified. No automatic publication during reconstruction. Use the guarded `.github/nwp-build.sh` helper once the pinned SDK and existing signing pair are available. Manual Release validation with sign=true on branch 1.0 produces an internal permanent-key artifact (release environment approval may be required); no automatic publication. Final publication requires validated source, full release notes and vehicle acceptance. See HANDOFF.md.
 
 ## Rules
 

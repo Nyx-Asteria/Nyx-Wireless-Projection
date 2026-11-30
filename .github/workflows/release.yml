@@ -1,9 +1,76 @@
-# Non-publishing validation only until NWP stable release gating is implemented.
+# Manual CI and optional permanent-key artifact. Never publishes or creates tags.
 name: Release validation
 on:
   workflow_dispatch:
+    inputs:
+      sign:
+        description: "Create internal permanent-key signed packages after CI"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   ci:
     uses: Open-HMG/HMG-API/.github/workflows/mod.yml@03e6f251f9abb61b140ee46b4a29876ebd1de541
+  signed-candidate:
+    if: inputs.sign && github.ref == 'refs/heads/1.0'
+    needs: ci
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld llvm qemu-system-arm binutils zip unzip mksh
+      - run: python3 .github/check-pin.py
+      - name: Exact pinned SDK source
+        id: pin
+        run: |
+          ref=$(python3 -c 'import json; print(json.load(open("hmgapi-sdk.json"))["ref"])')
+          echo "$ref" | grep -Eq '^[0-9a-f]{40}$'
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Open-HMG/HMG-API
+          ref: ${{ steps.pin.outputs.ref }}
+          path: .hmgapi-src
+          persist-credentials: false
+      - name: Build and verify SDK
+        run: |
+          (cd .hmgapi-src && ./build.sh sdk)
+          S="$RUNNER_TEMP/hmgapi-sdk"
+          mkdir -p "$S"
+          unzip -q .hmgapi-src/out/dist/hmgapi-mod-sdk-*.zip -d "$S"
+          test "$(cat "$S/BUILD")" = "${{ steps.pin.outputs.ref }}"
+          rm -rf .hmgapi-src
+          pip install --require-hashes -r "$S/requirements.txt"
+          echo "HMGAPI_SDK=$S" >> "$GITHUB_ENV"
+      - name: Native regression before permanent signing
+        run: |
+          sh nyx-wireless-projection/tools/native-identity/test.sh
+          python3 nyx-wireless-projection/native/identity/test_equivalence.py
+      - name: Sign internal candidate
+        env:
+          MOD_KEY: ${{ secrets.MOD_KEY }}
+          MOD_KEY_PUB: ${{ secrets.MOD_KEY_PUB }}
+        run: |
+          umask 077
+          k=$(mktemp -d)
+          trap 'rm -rf "$k"' EXIT
+          test -n "$MOD_KEY" && test -n "$MOD_KEY_PUB"
+          printf '%s' "$MOD_KEY" | base64 -d > "$k/mod.key"
+          printf '%s' "$MOD_KEY_PUB" | base64 -d > "$k/mod.key.pub"
+          .github/release.sh v1.0.0 "$k/mod.key"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signed-nwp-${{ github.sha }}
+          path: out/assets/*
+          if-no-files-found: error
+          retention-days: 14
