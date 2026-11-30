@@ -9,7 +9,7 @@ responsible for vehicle profiles, theme assets, display code or CarPlay session 
 
 ## Add the dependency
 
-Declare NWP in the consumer's `mod.json`. The initial NWP contract is API v2; the optional historical StartSession extension is still planned, not present in this checkpoint:
+Declare NWP in the consumer's `mod.json`. The initial NWP contract is API v2; the historical optional StartSession registration and codec are restored; runtime preparation is not yet enabled:
 
 ```json
 {
@@ -149,3 +149,7 @@ The exported contract is
 `API_VERSION` is currently `2`. Compatibility should be expressed primarily through the
 consumer's Wireless version range: a future incompatible API belongs in a new Wireless
 major version rather than being guessed from the runtime object.
+
+## Optional StartSession registration
+
+The API v2 overload `registerTheme(owner, theme, true)` records the owner's request for the historical early session extension. The two-argument method and explicit `false` request full-tuple identification only. Owner withdrawal clears the request; other mods cannot replace it. This checkpoint records intent only; runtime pre-connect preparation is pending, and registration does not imply negotiation success. The existing EV vehicle-contribution constraints are unchanged. Gasoline K5 consumers may register only the theme; do not invent EV connectors.

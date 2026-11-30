@@ -42,6 +42,41 @@ static u32 build(u32 h,u32 s,u32 a,u32 b,u32 cmd,void *table,u32 count,const cha
 static int mutex(void *p){(void)p;return 0;}
 static int protect(void *p,u32 n,int flags){(void)p;(void)n;(void)flags;return 0;}
 static void semihost(u32 operation,const void *argument);
+static StartHandler fixture_handlers[34];
+static int fixture_sent;
+static u32 fixture_packet[3];
+static unsigned char fixture_payload[512];
+static void *fake_packet(u32 link,u32 session){(void)link;(void)session;return fixture_packet;}
+static void fake_destroy(void *p){(void)p;}
+static void *fake_malloc(u32 n,const char *s,u32 x){(void)s;(void)x;return n<=sizeof(fixture_payload)?fixture_payload:0;}
+static int fake_send(void *p){(void)p;fixture_sent++;return 0;}
+static int fake_blob(unsigned char *buf,int cap,u32 id,u32 x,u32 y){
+    (void)id;(void)x;(void)y;if(buf && cap>=2){buf[0]=0x52;buf[1]=0x02;}return 2;
+}
+static int test_start(void){
+    static const unsigned char message[]={0x40,0x40,0,6,0x43,1};
+    static const unsigned char bad[]={0x40,0x40,0,7,0x43,1};
+    unsigned char buf[4]; /* fake_blob and start_append initialize every inspected byte */
+    root[3]=parameter(6,6);root[3].length=(u32)fake_blob;
+    root[4]=parameter(7,6);root[4].length=(u32)fake_blob;
+    handlers=fixture_handlers;packet_create=fake_packet;packet_destroy=fake_destroy;session_malloc=fake_malloc;send_packet=fake_send;
+    fixture_handlers[32].id=0x5202;fixture_handlers[33].id=0x9999;
+    if(start_configure(message,sizeof(message))!=-20 || start_len)return 1;
+    fixture_handlers[33].id=0x5202;
+    if(start_configure(message,sizeof(message)) || start_len!=sizeof(message))return 2;
+    if(fixture_handlers[33].id!=AVAILABILITY || fixture_handlers[33].notify!=(u32)start_notify)return 3;
+    if(start_append(fake_blob,0,0,6,0,0,1)!=4 || start_append(fake_blob,buf,4,6,0,0,1)!=4 || buf[2]!=0x43 || buf[3]!=1)return 4;
+    if(start_append(fake_blob,buf,2,6,0,0,1)!=2)return 5;
+    start_notify(0,0,0,0);
+    if(fixture_sent!=1 || fixture_packet[2]!=sizeof(message) || fixture_payload[5]!=1)return 6;
+    if(start_configure(bad,sizeof(bad))!=-12 || start_len)return 7;
+    start_notify(0,0,0,0);if(fixture_sent!=1)return 8;
+    if(start_configure(message,sizeof(message)))return 9;
+    if(configure("",0,-1,-1,0,-1,0,"THEME2:985:19.0",15) || start_len)return 10;
+    if(start_configure(message,sizeof(message)) || start_configure(0,0) || start_len)return 11;
+    for(u32 i=0;i<START_MAX;i++)if(start_msg[i])return 12;
+    return 0;
+}
 int test_main(void){
     root[0]=parameter(20,13);root[0].children=(u32)identity_children;
     root[1]=parameter(21,13);root[1].children=(u32)identity_children;
@@ -60,12 +95,13 @@ int test_main(void){
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
     result|=configure("",0,-1,-1,0,-1,0,"THEME1:985:19.0",15);slot=2;
     identity_builder(0,0,0,0,0x1d01,root,24,"identity",root_values);
+    result|=test_start();
     return 0;
 }
 static const char expected_vehicle[]="[20:20.0=42;20.1=42;20.2=2;20.6=Kia EV6;20.8=Kia EV6;20.11=0;20.11=2;20.12=235000;20.14=10900;][21:21.3=42;21.6=42;21.11=42;21.21=;21.30=;][24:24.0=42;24.1=stock;]";
 static const char expected_both[]="[20:20.0=42;20.1=42;20.2=2;20.6=Kia EV6;20.8=Kia EV6;20.11=0;20.11=2;20.12=235000;20.14=10900;][21:21.3=42;21.6=42;21.11=42;21.21=;21.30=;][24:24.0=42;24.1=stock;24.5=;24.6=THEME1:985:19.0;]";
 static const char expected_theme[]="[24:24.0=42;24.1=stock;24.5=;24.6=THEME1:985:19.0;]";
-static const char pass[]="PASS Wireless serializer output is byte-for-byte equivalent to the former EV Routing serializer\n";
+static const char pass[]="PASS full-tuple serializer equivalence and optional StartSession native lifecycle\n";
 static const char fail[]="FAIL Wireless serializer output differs from the former EV Routing serializer\n";
 static const char start[]="Running ARM CarPlay identity comparison\n";
 static int same(const char *a,const char *b){while(*a && *a==*b){a++;b++;}return *a==*b;}
@@ -79,4 +115,4 @@ void run(void){
     semihost(4,ok?pass:fail);
     u32 status[2]={0x20026,ok?0:1};semihost(0x20,status);for(;;){}
 }
-__attribute__((naked)) void _start(void){__asm__ volatile("ldr sp, =0x01000000\nb run");}
+__attribute__((naked)) void _start(void){__asm__ volatile("mov sp, #0x01000000\nb run");}
