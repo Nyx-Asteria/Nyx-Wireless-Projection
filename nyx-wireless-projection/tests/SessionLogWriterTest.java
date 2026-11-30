@@ -10,10 +10,12 @@ public final class SessionLogWriterTest {
     }
     public static void main(String[] args)throws Exception{
         File root=File.createTempFile("wcp-log-test","");check(root.delete());check(root.mkdir());
+        java.util.List<SessionLogWriter> workers=new java.util.ArrayList<SessionLogWriter>();
         try{
             File unfinished=new File(root,"old.open");check(unfinished.mkdir());
             SessionLogWriter.writeText(new File(unfinished,"session.log"),"old data");
             SessionLogWriter w=new SessionLogWriter(root,null,java.util.EnumSet.of(IAP2));
+            workers.add(w);
             w.start(7,"firmware=test");
             w.record(7,INFO,CORE,"connected");
             long nativeAt=System.currentTimeMillis()-2000;
@@ -48,9 +50,19 @@ public final class SessionLogWriterTest {
             check(summary.contains("first_event_ms="+nativeAt));
             File stress=new File(root,"stress");check(stress.mkdir());
             SessionLogWriter burst=new SessionLogWriter(stress);
+            workers.add(burst);
             burst.start(100,"first");
             for(int i=0;i<20000;i++)burst.record(100,INFO,CORE,"burst "+i);
             burst.finish(100,"first end",0);
+            // Lifecycle slots are reserved, but ordinary messages may be dropped while
+            // the preceding generation saturates the queue. Wait for its finalized folder.
+            long drainDeadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+            boolean drained=false;
+            while(!drained && System.nanoTime()<drainDeadline){
+                for(File f:stress.listFiles()) if(f.getName().contains("session-100_") && !f.getName().endsWith(".open")) drained=true;
+                if(!drained)Thread.sleep(10);
+            }
+            check(drained);
             burst.start(101,"second");
             burst.record(101,INFO,CORE,"second only");
             burst.finish(101,"second end",0);
@@ -81,10 +93,12 @@ public final class SessionLogWriterTest {
             final java.util.List<String> health=java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
             SessionLogWriter retry=new SessionLogWriter(unavailable,null,java.util.EnumSet.noneOf(SessionLogPolicy.Category.class),
                 new SessionLogWriter.Health(){public void changed(String state){health.add(state);}});
+            workers.add(retry);
             retry.start(200,"unavailable");
             retry.finish(200,"end",0);
             long deadline=System.currentTimeMillis()+5000;
-            while(health.isEmpty()&&System.currentTimeMillis()<deadline)Thread.sleep(20);
+            while(!health.contains("java.io.IOException: cannot create log directory")&&System.currentTimeMillis()<deadline)Thread.sleep(20);
+            check(health.contains("java.io.IOException: cannot create log directory"));
             check(!health.isEmpty()&&!health.get(0).equals("ready"));
             check(unavailable.delete()&&unavailable.mkdir());
             retry.start(201,"recovered");
@@ -93,6 +107,10 @@ public final class SessionLogWriterTest {
             retry.shutdown();check(retry.await(10000));check(retry.failure()==null);
             check(health.contains("ready"));
             System.out.println("SessionLogWriterTest passed");
-        }finally{SessionLogWriter.delete(root);}
+        }finally{
+            for(SessionLogWriter worker:workers)worker.shutdown();
+            for(SessionLogWriter worker:workers)check(worker.await(20000));
+            SessionLogWriter.delete(root);
+        }
     }
 }
