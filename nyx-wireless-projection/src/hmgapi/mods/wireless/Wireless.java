@@ -128,6 +128,7 @@ public final class Wireless extends ModEntry {
                     }
                 }, f, "android.permission.BLUETOOTH_PRIVILEGED", null);
                 mod.log("bridge: iAP2 listens for DiPO's Bluetooth sessions");
+                IdentityInstaller.diagnosticEvent("iAP2 bridge receiver registered",false);
             }
         });
         mod.hook(cl, "iap2.service_receiver.on_receive", new MethodHook() {
@@ -158,7 +159,8 @@ public final class Wireless extends ModEntry {
         btComponent = comp;
         Points.call(cl, "iap2.service.set_device_serial", svc, serial);
         Points.call(cl, "iap2.service.receive_connect", svc, comp);
-        mod.log("bridge: Bluetooth iAP2 session requested, component " + comp + " serial " + serial);
+        mod.log("bridge: Bluetooth iAP2 session requested, component " + comp);
+        IdentityInstaller.diagnosticEvent("Bluetooth iAP2 session requested component="+comp,false);
     }
 
     static void stopBt(ModContext mod, ClassLoader cl, Object svc, String why) {
@@ -168,6 +170,7 @@ public final class Wireless extends ModEntry {
         Points.call(cl, "iap2.service.set_device_serial", svc, (Object) null);
         Points.call(cl, "iap2.service.receive_disconnect", svc, c);
         mod.log("bridge: Bluetooth iAP2 session stopped, component " + c + " (" + why + ")");
+        IdentityInstaller.diagnosticEvent("Bluetooth iAP2 session stopped component="+c+" reason="+why,false);
     }
 
     private void usbDrives(final ModContext mod, LoadedApp app) {

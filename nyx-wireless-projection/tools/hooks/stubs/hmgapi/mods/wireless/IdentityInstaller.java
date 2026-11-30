@@ -5,5 +5,6 @@ import hmgapi.hook.ModContext;
 
 final class IdentityInstaller {
     static int installs;
+    static void diagnosticEvent(String message,boolean error) {}
     static void install(ModContext mod, LoadedApp app, IdentityRegistry identity) { installs++; }
 }

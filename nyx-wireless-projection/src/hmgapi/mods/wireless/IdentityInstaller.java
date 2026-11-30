@@ -13,6 +13,7 @@ final class IdentityInstaller {
     private static byte[] lastStart;
     private static String lastStartNotice = "";
     private static boolean watcherStarted;
+    private static volatile hmgapi.mods.wireless.dipo.IdentityJournal diagnostic;
 
     private static final class NativeFailure extends IllegalStateException {
         final int code;
@@ -21,6 +22,7 @@ final class IdentityInstaller {
 
     static void install(final ModContext mod, final LoadedApp app, IdentityRegistry registry) {
         final IdentityRegistry contributions = registry;
+        startDiagnostic(mod, app);
         registry.onChange(new Runnable() {
             @Override public void run() {
                 try {
@@ -62,7 +64,9 @@ final class IdentityInstaller {
         mod.log(armed ? "CarPlay identification: contribution serializer installed"
                 : "CarPlay identification: waiting for iAP2 native initialization");
         // Retain RC6 preparation timing on its supported K5; an unmapped point must not break other cars.
-        if (!StartSession.verified()) return;
+        boolean verified = StartSession.verified();
+        diagnosticEvent("StartSession receiver fingerprint supported="+verified,false);
+        if (!verified) return;
         if (Points.has("iap2.service.receive_connect")) try {
         mod.hook(app.classLoader, "iap2.service.receive_connect", new MethodHook() {
             @Override protected void beforeHookedMethod(Param p) {
@@ -71,6 +75,7 @@ final class IdentityInstaller {
                     if (!armed) apply(mod, app, contributions);
                     refreshStart(mod, app, contributions);
                     mod.log("CarPlayStart: Bluetooth pre-connect preparation complete");
+                    diagnosticEvent("CarPlayStart: component 4 pre-connect preparation complete",false);
                 } catch (Throwable t) { failure(mod, "CarPlayStart Bluetooth pre-connect", t); }
             }
         });
@@ -81,6 +86,7 @@ final class IdentityInstaller {
     private static synchronized void apply(ModContext mod, LoadedApp app, IdentityRegistry registry) {
         CarPlayIdentification.VehicleIdentity vehicle = registry.vehicle();
         CarPlayIdentification.ThemeIdentity theme = registry.theme();
+        diagnosticEvent("identity contribution vehicle="+(vehicle!=null)+" theme="+(theme!=null)+" early_start_requested="+registry.themeSessionStart(),false);
         if (vehicle == null && theme == null) { if (loaded) NativeIdentity.shutdown(); lastStart = null; armed = false; return; }
         int dcType = -1, dcPower = 0, acType = -1, acPower = 0;
         if (vehicle != null) {
@@ -105,6 +111,7 @@ final class IdentityInstaller {
             armed = false;
             int rc = NativeIdentity.configure(name, vehicle == null ? -1 : vehicle.engineType,
                     dcType, dcPower, acType, acPower, themeId); // NWP serializer always uses RC6 full-tuple format
+            diagnosticEvent("native identity configure result="+rc,rc!=0);
             if (rc != 0) throw new NativeFailure(rc);
             armed = true;
             if (theme != null) {
@@ -126,6 +133,7 @@ final class IdentityInstaller {
         if (!status.equals(lastStartNotice)) {
             mod.log("CarPlayStart: " + status);
             lastStartNotice = status;
+            diagnosticEvent("CarPlayStart: "+status,false);
         }
     }
 
@@ -174,6 +182,8 @@ final class IdentityInstaller {
                                 if (o != offers || n != sends) {
                                     mod.log("CarPlayStart: availability offers=" + o + " answers attempted=" + n
                                             + " last result=" + NativeIdentity.startSessionStatus(2));
+                                    diagnosticEvent("CarPlayStart: availability offers="+o+" answers attempted="+n
+                                            +" last result="+NativeIdentity.startSessionStatus(2),false);
                                     offers = o; sends = n;
                                 }
                             }
@@ -195,9 +205,37 @@ final class IdentityInstaller {
     }
 
     private static void failure(ModContext mod, String message, Throwable t) {
+        diagnosticEvent(message+" failure_class="+(t==null?"unknown":t.getClass().getSimpleName())
+                +(t instanceof NativeFailure?" native_result="+((NativeFailure)t).code:""),true);
         if (t instanceof NativeFailure && ((NativeFailure) t).code == -21)
             mod.log(message + ": native gate not ready; will retry before identification");
         else mod.error(message, t);
+    }
+
+    private static void startDiagnostic(ModContext mod, LoadedApp app) {
+        if(diagnostic!=null || !mod.settingBoolean("carplay_log",false))return;
+        try{
+            final hmgapi.mods.wireless.dipo.IdentityJournal journal=
+                new hmgapi.mods.wireless.dipo.IdentityJournal(app.context.getFilesDir(),
+                    new hmgapi.mods.wireless.dipo.IdentityJournal.Clock(){
+                        public long now(){return android.os.SystemClock.elapsedRealtime();}
+                    });
+            Thread timer=new Thread(new Runnable(){public void run(){
+                try{while(true){Thread.sleep(5000);journal.tick();}}
+                catch(InterruptedException stop){Thread.currentThread().interrupt();}
+                catch(Throwable ignored){}
+                finally{journal.close();}
+            }},"nwp-iap2-diagnostic-checkpoint");
+            timer.setDaemon(true);
+            try{timer.start();}catch(Throwable failure){journal.close();throw failure;}
+            diagnostic=journal;
+            diagnosticEvent("iAP2 diagnostic recorder initialized",false);
+        }catch(Throwable failure){mod.log("NWP iAP2 diagnostic initialization failed: "+failure.getClass().getSimpleName());}
+    }
+
+    static void diagnosticEvent(String message,boolean error){
+        hmgapi.mods.wireless.dipo.IdentityJournal journal=diagnostic;
+        if(journal!=null)try{journal.event(message,error);}catch(Throwable ignored){}
     }
 
     private static void enableGroups(ClassLoader cl) throws Exception {
