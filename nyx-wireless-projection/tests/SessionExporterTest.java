@@ -116,6 +116,9 @@ public final class SessionExporterTest {
         check(spool.list().length==5,"new baseline follows incomplete enumeration");
     }
     public static void main(String[] args) throws Exception {
+        check(SessionExporter.explicitOptIn(Boolean.TRUE),"true opt-in");
+        check(!SessionExporter.explicitOptIn(Boolean.FALSE) && !SessionExporter.explicitOptIn("true") && !SessionExporter.explicitOptIn(null),"fail closed unless boolean true");
+        check(!SessionExporter.loggingEnabled(new File("/nonexistent-nwp-setting-fixture")),"absent settings disabled");
         hashRegression();
         File root = Files.createTempDirectory("java-session-export").toFile();
         // Remove every JCA provider during the actual export regression.

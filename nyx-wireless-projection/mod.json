@@ -521,5 +521,15 @@
   },
   "conflicts": [
     "wireless-carplay-aa"
+  ],
+  "services": [
+    {
+      "name": "nwp-session-export",
+      "jar": "hooks.jar",
+      "class": "hmgapi.mods.sessionexport.SessionExporter",
+      "user": "root",
+      "start": "android",
+      "restart": true
+    }
   ]
 }

@@ -44,14 +44,44 @@ public final class SessionExporter {
         guard.check();
     }
 
+    // The root service may be started by HMG-API even with recording off. The SDK
+    // daemon saves this exact settings file atomically; absence or any read/parse
+    // failure is off. No sampler, mount scan or USB copy starts before opt-in.
+    static boolean explicitOptIn(Object value) { return Boolean.TRUE.equals(value); }
+    static boolean loggingEnabled(File settings) {
+        try {
+            if(!settings.isFile() || settings.length()>16384)return false;
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(InputStream in=new FileInputStream(settings)){
+                byte[] buffer=new byte[1024];int n;
+                while((n=in.read(buffer))!=-1){
+                    if(bytes.size()+n>16384)return false;
+                    bytes.write(buffer,0,n);
+                }
+            }
+            // Use Android's JSON parser; reflection keeps the verified exporter host-testable.
+            Class<?> json=Class.forName("org.json.JSONObject");
+            Object object=json.getConstructor(String.class).newInstance(bytes.toString("UTF-8"));
+            return explicitOptIn(json.getMethod("opt",String.class).invoke(object,"carplay_log"));
+        }catch(Exception | LinkageError failure){return false;}
+    }
+
     /** NWP directory recordings only. No raw logcat or legacy WCP/STBT export paths. */
     public static void main(String[] args) throws InterruptedException {
         if (args.length != 0) throw new IllegalArgumentException("NWP exporter takes no arguments");
         File files = new File("/data/data/com.daudio.app.dipo/files");
-        ProcessEvidence processEvidence = new ProcessEvidence(new File("/proc"),
-                new File("/data/hmgapi/logs/nwp-process-evidence"));
+        File settings = new File("/data/hmgapi/settings/nyx-wireless-projection.json");
+        ProcessEvidence processEvidence = null;
         String previous = "", previousProcessError = "";
         while (true) {
+            if(!loggingEnabled(settings)){
+                processEvidence=null;
+                previousProcessError="";
+                Thread.sleep(30000);
+                continue;
+            }
+            if(processEvidence==null)processEvidence=new ProcessEvidence(new File("/proc"),
+                    new File("/data/hmgapi/logs/nwp-process-evidence"));
             String processError = "";
             try { processEvidence.poll(); }
             catch (Exception e) { processError = e.getClass().getSimpleName(); }
@@ -72,6 +102,7 @@ public final class SessionExporter {
                             new File("/data/data/com.tcc.iap2server/files/nwp-iap2-startup-bundles")};
                     String[] folders = {"sessions", "startup-dipo", "startup-processes", "startup-iap2"};
                     for (int k=0;k<spools.length;k++) {
+                        if(!loggingEnabled(settings))break;
                         try { exportBundles(spools[k], child(dest, folders[k]), guard); }
                         catch (Exception e) { if (error.isEmpty()) error = folders[k] + ": " + e.getClass().getSimpleName(); }
                     }

@@ -29,9 +29,9 @@
       "key": "carplay_log",
       "type": "toggle",
       "default": false,
-      "title": "CarPlay's own log (troubleshooting)",
+      "title": "Diagnostic Logging",
       "apply": "restart",
-      "description": "For finding out why wireless CarPlay disconnects: the CarPlay system logs each session in detail (as TccCarPlay), so Record a problem or a log capture shows why it ended. Its lines name your phone (model and name). Leave it off unless someone helping you asks for it. Takes effect when the head unit restarts."
+      "description": "Record bounded projection connection attempts, session and startup diagnostics, and automatically export verified bundles to USB under NWP-LOGS. Off by default; restart to change recording. No raw protocol bodies or native logcat capture. Existing saved recordings are retained when off."
     }
   ]
 }
