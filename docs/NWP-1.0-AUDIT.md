@@ -63,3 +63,6 @@ Tracked RC6 and current #124-derived identity ELF SHA 531e383e23e5073eda227af20c
 
 ## StartSession baseline decision
 Owner explicitly rejected event-driven preparation changes for 1.0.0. Historical runtime source 4885b9fd7c05 restored with only NWP ABI/settings/mapping adaptations; retain full tuple, original periodic refresh, pre-connect and identification refresh, historical AP facts/fallback and status counters. Native build and malformed input safeguards retained. Experimental event-driven commit 1bcc31a passed CI but is not the 1.0 baseline. A/B test consumer request false vs true independently of sidebars; no proof of necessity, and historical shipped binaries may differ from source. No vehicle verification. See HANDOFF.md current checkpoint.
+
+## Release boundary clarification — 2026-11-30
+Owner assigns event-driven StartSession experiment to 1.1.0-log and conditional 1.1.0 adoption, not 1.0.x. Preserve 1bcc31a0ee867c75f109dffe4c7b4bb99195e60b via archive/startsession-event-driven. RC6 preparation restoration 3e24a77fd2f9f24f0c2f5b85a557922b2ba4402a passed CI 46514186692. SPP timing-only experiment remains 1.0.0-spp-log and may inform 1.0.x fixes. See [coordinated NWP/NCPU experiment](NWP-NCPU-1.1-STARTSESSION-EXPERIMENT.md). No experiment branch or companion modification at this checkpoint.
