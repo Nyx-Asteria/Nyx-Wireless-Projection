@@ -10,7 +10,7 @@ Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, b
 - Shared CarPlay identity provider; original optional StartSession restored for the verified K5 fingerprint, pending vehicle validation.
 - Device Connections and missing-activity popup corrections, USB storage/hub guard, Now Playing recovery.
 - Independent navigation guidance (Standalone TBT); no integrated TBT implementation.
-- Automatic CarPlay opening (default on), independent firewall workarounds (default off), and Diagnostic Logging (default off) with bounded connection/startup journals and verified USB export. iAP2 startup integration and vehicle validation remain under development.
+- Automatic CarPlay opening (default on), independent firewall workarounds (default off), and Diagnostic Logging (default off) with bounded connection/startup journals and verified USB export. DiPO and iAP2 startup recordings are integrated; vehicle validation remains outstanding.
 
 ## Installation and migration
 

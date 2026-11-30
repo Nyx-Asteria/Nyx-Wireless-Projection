@@ -191,12 +191,6 @@
       "path": "/system/lib/libcarplayidentity.so",
       "src": "files/libcarplayidentity.so",
       "mode": "644"
-    },
-    {
-      "type": "add",
-      "path": "/system/lib/libcarplaylog.so",
-      "src": "files/libcarplaylog.so",
-      "mode": "644"
     }
   ]
 }

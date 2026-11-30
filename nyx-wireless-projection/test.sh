@@ -41,7 +41,7 @@ check "GPM untouched" "" "$(echo "$out" | grep HKMC_GPM)"
 check "CarPlay libraries are patched in memory: files untouched (and nothing for Android Auto's)" "" "$(echo "$out" | grep 'libautoreceiver\|libCarPlay')"
 has "audio converter added" "/system/lib/libleafiaaac.so" "$out"
 has "CarPlay identity serializer added" "/system/lib/libcarplayidentity.so" "$out"
-has "CarPlay log switch added" "/system/lib/libcarplaylog.so" "$out"
+if grep -Fq "/system/lib/libcarplaylog.so" "$out"; then echo "obsolete native log switch present" >&2; exit 1; fi
 check "menu fix is a hook now: BtSettings untouched" "" "$(echo "$out" | grep HKMC_BtSettings)"
 has "props live" "prop/persist.ium.support=carplay" "$(cat $R/settings.txt)"
 has "bridge props live" "prop/persist.iap2.iden.wireless=t" "$(cat $R/settings.txt)"
