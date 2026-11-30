@@ -86,6 +86,9 @@ final class Bridge {
     private static Handler sHandler;
     private static Method sNativeSend;
     private static final ArrayList<byte[]> sPendingIn = new ArrayList<byte[]>();
+    // Process-lifetime count; guarded by sPendingIn.
+    private static long diagnosticRxOverflow;
+    private static long diagnosticRxAttempts, diagnosticRxFailures, diagnosticRxTotalMs, diagnosticRxMaxMs;
     private static BtListener sBt;
     private static TxListener sTx;
     /** CarPlay-channel sends: one sender thread + queue per link (a re-attach abandons the dead link's) */
@@ -129,7 +132,7 @@ final class Bridge {
     static void onIap2Bound(IIap2Service s) {
         if (s == null) return;
         try {
-            sIap2 = s;
+            replaceReceiveService(s);
             synchronized (Bridge.class) {
                 if (sTx == null) sTx = new TxListener();
             }
@@ -137,6 +140,7 @@ final class Bridge {
             info.onSetSupportType(LISTENER_EXTERNAL_BT_TRANSPORT | LISTENER_EXTERNAL_CARPLAY_TRANSPORT);
             info.onSetListenerName("EV6_CPWL_BT");
             log("Iap2SvcInit(EV6_CPWL_BT, 0xc00) = " + s.Iap2SvcInit(sTx, info));
+            flushPending();
         } catch (Throwable t) {
             error("onIap2Bound", t);
         }
@@ -188,8 +192,8 @@ final class Bridge {
                 try {
                     HfDeviceBTCMManager m = sBtcm;
                     if (m == null || sUsb || sSession || sCpWireless || !enabled()) return;
-                    if (m.IbtcmIsSppConnectedDevice(addr)) log("SPP already up for " + addr);
-                    else log("IbtcmSppConnect(" + addr + ") = " + m.IbtcmSppConnect(addr));
+                    if (m.IbtcmIsSppConnectedDevice(addr)) log("SPP already up");
+                    else log("IbtcmSppConnect result=" + m.IbtcmSppConnect(addr));
                 } catch (Throwable t) {
                     error("sppConnect", t);
                 }
@@ -197,32 +201,62 @@ final class Bridge {
         }, SPP_CONNECT_DELAY_MS);
     }
 
-    static void onSppUp(final String addr) {
+    private static final java.util.concurrent.atomic.AtomicInteger btGeneration =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    private static boolean currentBtAttach(int generation, String addr) {
+        return btGeneration.get() == generation && sSession && addr.equals(sAddr)
+                && !sUsb && !sCpClient && !sCpWireless && enabled();
+    }
+
+    private static synchronized void failBtAttach(int generation) {
+        if (btGeneration.get() == generation) sSession = false;
+    }
+
+    private static synchronized void invalidateBtAttach() {
+        btGeneration.incrementAndGet();
+        sSession = false;
+    }
+
+    static synchronized void onSppUp(final String addr) {
         if (addr == null || sSession) return;
         sAddr = addr;
         if (sCpClient || sCpWireless || !enabled() || sUsb) return;
         sSession = true;
+        final int generation = btGeneration.incrementAndGet();
         handler().post(new Runnable() {
             @Override
             public void run() {
                 try {
+                    if (!currentBtAttach(generation, addr)) {
+                        failBtAttach(generation);
+                        return;
+                    }
                     Context c = context;
                     if (c == null) {
                         log("no context, cannot start session");
-                        sSession = false;
+                        failBtAttach(generation);
                         return;
                     }
-                    // the projection AP for the iPhone to join: HMG-API's (the car may have turned it off since boot)
+                    // Retain upstream HMG-API Projection AP ownership.
                     Wifi.projectionAp(c, "nyx-wireless-projection");
+                    if (!currentBtAttach(generation, addr)) {
+                        failBtAttach(generation);
+                        return;
+                    }
                     Intent i = new Intent(ACTION_ATTACH);
                     i.setPackage(IAP2_PKG);
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                     i.putExtra("component", COMPONENT_BT_CARPLAY);
                     i.putExtra("serial", addr);
+                    if (!currentBtAttach(generation, addr)) {
+                        failBtAttach(generation);
+                        return;
+                    }
                     c.sendBroadcast(i);
-                    log("BT_ATTACHED sent for " + addr);
+                    log("BT_ATTACHED sent");
                 } catch (Throwable t) {
-                    sSession = false;
+                    failBtAttach(generation);
                     error("onSppUp", t);
                 }
             }
@@ -245,15 +279,27 @@ final class Bridge {
         }, SPP_CONNECT_DELAY_MS);
     }
 
+    private static volatile long diagnosticCreatedAt, diagnosticStartedAt;
+    private static final AttachGeneration attachGeneration = new AttachGeneration();
+
+    private static boolean currentAttach(int generation) {
+        return attachGeneration.current(generation, sCpClient, sUsb);
+    }
+
     static void onCpSessionCreated(Object cp) {
+        diagnosticCreatedAt = now();
+        diagnosticStartedAt = 0;
         if (cp != null) sCp = cp;
-        log("CarPlay session created (usb=" + sUsb + " btAddr=" + sAddr + ")");
+        log("CarPlay session created (usb=" + sUsb + " btAddrPresent=" + (sAddr != null) + ")");
         if ("created".equals(prop("persist.ev6.cpwl.handover", "data")) && !sUsb && sAddr != null) {
             startCpClient("session created");
         }
     }
 
     static void onCpSessionStarted(int transport) {
+        if (diagnosticStartedAt == 0) diagnosticStartedAt = now();
+        log("CarPlay milestone session-start createdToStartMs="
+                + (diagnosticCreatedAt == 0 ? -1 : diagnosticStartedAt - diagnosticCreatedAt));
         sCpWireless = transport == 1 && !sUsb;
         Dipo.wirelessUp(sCpClient || sCpWireless);
         log("CarPlay session started transport=" + transport + " wireless=" + sCpWireless);
@@ -262,40 +308,73 @@ final class Bridge {
     /** iAP2 bytes from the phone over the CarPlay channel: to the iAP2 server (buffered until its session is up) */
     static void onCpIapIn(Object cp, byte[] data, int len) {
         try {
-            if (cp != null) sCp = cp;
-            if (data == null || len <= 0 || sUsb) return;
+            if (data == null || data.length == 0 || len <= 0) return;
+            final long generation;
+            synchronized (sPendingIn) {
+                if (sUsb) return;
+                generation = rxGeneration;
+            }
             if (len >= data.length) len = data.length;
             byte[] b = new byte[len];
             System.arraycopy(data, 0, b, 0, len);
-            if (!sCpClient) startCpClient("iAP2 data from CarPlay channel");
-            IIap2Service s = sIap2;
-            if (sCpConnected && s != null) {
-                flushPending(s);
-                s.Iap2SvcTransportReadDone(b, len);
-            } else {
-                synchronized (sPendingIn) {
-                    if (sPendingIn.size() < MAX_PENDING) sPendingIn.add(b);
-                }
-            }
+            acceptReceive(cp, b, generation);
         } catch (Throwable t) {
             error("onCpIapIn", t);
         }
     }
 
+    // Generation is sampled before copying, then revalidated at admission.
+    private static void acceptReceive(Object cp, byte[] packet, long generation) {
+        synchronized (sPendingIn) {
+            if (generation != rxGeneration || sUsb) return;
+        }
+        if (!sCpClient) startCpClient("iAP2 data from CarPlay channel", generation);
+        synchronized (sPendingIn) {
+            if (generation != rxGeneration || !sCpClient || sUsb) return;
+            if (cp != null) sCp = cp;
+            if (sPendingIn.size() >= MAX_PENDING) {
+                diagnosticRxOverflow++;
+                return;
+            }
+            sPendingIn.add(packet);
+        }
+        flushPending();
+    }
+
     static void onCpSessionFinalized(int type) {
+        attachGeneration.advance();
         try {
+            int pendingCount;
+            long rxOverflow, rxAttempts, rxFailures, rxTotalMs, rxMaxMs;
+            synchronized (sPendingIn) {
+                pendingCount = sPendingIn.size();
+                rxOverflow = diagnosticRxOverflow;
+                rxAttempts = diagnosticRxAttempts;
+                rxFailures = diagnosticRxFailures;
+                rxTotalMs = diagnosticRxTotalMs;
+                rxMaxMs = diagnosticRxMaxMs;
+            }
+            long elapsed = diagnosticStartedAt == 0 ? -1 : now() - diagnosticStartedAt;
+            log("CarPlay teardown snapshot type=" + type + " durationMs=" + elapsed
+                    + " wireless=" + sCpWireless + " client=" + sCpClient
+                    + " connected=" + sCpConnected + " rxPending=" + pendingCount
+                    + " rxOverflowTotal=" + rxOverflow
+                     + " rxAttemptsTotal=" + rxAttempts + " rxFailuresTotal=" + rxFailures
+                     + " rxBinderTotalMs=" + rxTotalMs + " rxBinderMaxMs=" + rxMaxMs
+                    + " " + sCpTx.diagnosticSnapshot());
+            diagnosticStartedAt = 0;
+            diagnosticCreatedAt = 0;
             log("CarPlay session finalized type=" + type + " cpClient=" + sCpClient);
             sReattach.sessionEnd();
             Dipo.rgSessionEnd();
             if (sCpClient) sCpTx.reset("CarPlay session ended", false);
             boolean client = sCpClient, wireless = sCpWireless;
             sCpWireless = false;
-            sCpClient = false;
-            Dipo.wirelessUp(false);
-            sCpConnected = false;
             synchronized (sPendingIn) {
-                sPendingIn.clear();
+                sCpClient = false;
+                resetReceive();
             }
+            Dipo.wirelessUp(false);
             if (client) sendDetach();
             if (client || wireless) onUsbGone();
         } catch (Throwable t) {
@@ -323,12 +402,23 @@ final class Bridge {
     }
 
     static void startCpClient(final String why) {
-        if (sCpClient) return;
-        sCpClient = true;
+        final long receiveGeneration;
+        synchronized (sPendingIn) { receiveGeneration = rxGeneration; }
+        startCpClient(why, receiveGeneration);
+    }
+
+    private static void startCpClient(final String why, long receiveGeneration) {
+        final String addr;
+        final int generation;
+        synchronized (sPendingIn) {
+            if (receiveGeneration != rxGeneration || sCpClient || sUsb) return;
+            sCpClient = true;
+            sCpConnected = false;
+            addr = sAddr;
+            sCpSerial = addr;
+            generation = attachGeneration.advance();
+        }
         Dipo.wirelessUp(true);
-        sCpConnected = false;
-        final String addr = sAddr;
-        sCpSerial = addr;
         if (reattachEnabled()) sReattach.sessionUp();
         Dipo.rgSessionUp();
         txWatch();
@@ -336,6 +426,7 @@ final class Bridge {
             @Override
             public void run() {
                 try {
+                    if (!currentAttach(generation)) return;
                     Context c = context;
                     if (c == null) return;
                     Intent i = new Intent(ACTION_ATTACH);
@@ -343,6 +434,7 @@ final class Bridge {
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                     i.putExtra("component", COMPONENT_CARPLAY_CLIENT);
                     i.putExtra("serial", addr);
+                    if (!currentAttach(generation)) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested (" + why + ")");
                 } catch (Throwable t) {
@@ -352,27 +444,74 @@ final class Bridge {
         });
     }
 
-    static void onCpClientConnected() {
-        sCpConnected = true;
-        IIap2Service s = sIap2;
-        if (s != null) flushPending(s);
+    static boolean onCpClientConnected(long generation) {
+        synchronized (sPendingIn) {
+            if (generation != rxGeneration || !sCpClient || sUsb) return false;
+            sCpConnected = true;
+        }
+        flushPending();
+        synchronized (sPendingIn) {
+            return generation == rxGeneration && sCpClient && !sUsb && sCpConnected;
+        }
     }
 
-    private static void flushPending(IIap2Service s) {
-        ArrayList<byte[]> all;
+    // Exactly one drain owner; callbacks can enqueue during Binder delivery.
+    private static boolean rxDraining;
+    private static long rxGeneration;
+
+    // A new service must establish its own link before consuming wireless packets.
+    private static void replaceReceiveService(IIap2Service service) {
         synchronized (sPendingIn) {
-            if (sPendingIn.isEmpty()) return;
-            all = new ArrayList<byte[]>(sPendingIn);
-            sPendingIn.clear();
+            if (sIap2 != null && sIap2 != service) resetReceive();
+            sIap2 = service;
         }
-        for (byte[] b : all) {
+    }
+
+    private static void resetReceive() {
+        synchronized (sPendingIn) {
+            sCpConnected = false;
+            sPendingIn.clear();
+            rxGeneration++;
+            rxDraining = false;
+        }
+    }
+
+    private static void flushPending() {
+        final long generation;
+        synchronized (sPendingIn) {
+            if (rxDraining || !sCpConnected || sIap2 == null || !sCpClient || sUsb) return;
+            rxDraining = true;
+            generation = rxGeneration;
+        }
+        while (true) {
+            final byte[] packet;
+            final IIap2Service service;
+            synchronized (sPendingIn) {
+                if (generation != rxGeneration) return;
+                service = sIap2;
+                if (!sCpClient || sUsb || !sCpConnected || service == null || sPendingIn.isEmpty()) {
+                    rxDraining = false;
+                    return;
+                }
+                packet = sPendingIn.remove(0);
+            }
+            long began = now();
+            boolean failed = false;
             try {
-                s.Iap2SvcTransportReadDone(b, b.length);
+                service.Iap2SvcTransportReadDone(packet, packet.length);
             } catch (Throwable t) {
-                error("flushPending", t);
+                failed = true;
+                error("ordered receive delivery", t);
+            } finally {
+                long elapsed = Math.max(0, now() - began);
+                synchronized (sPendingIn) {
+                    diagnosticRxAttempts++;
+                    if (failed) diagnosticRxFailures++;
+                    diagnosticRxTotalMs += elapsed;
+                    diagnosticRxMaxMs = Math.max(diagnosticRxMaxMs, elapsed);
+                }
             }
         }
-        log("flushed " + all.size() + " buffered CarPlay-channel packets");
     }
 
     private static Method nativeSend() {
@@ -488,6 +627,12 @@ final class Bridge {
     static void onIap2ConnectSuccess(int component) {
         try {
             log("iAP2 connect success comp=" + component);
+            if (component == COMPONENT_CARPLAY_CLIENT && sCpClient && !sUsb) {
+                long created = diagnosticCreatedAt, started = diagnosticStartedAt, stamp = now();
+                log("CarPlay milestone iAP2 authenticated createdToAuthMs="
+                        + (created == 0 ? -1 : stamp - created)
+                        + " startToAuthMs=" + (started == 0 ? -1 : stamp - started));
+            }
             if (component == COMPONENT_CARPLAY_CLIENT && sCpClient && !sUsb) comp5Ready("ACTION_IAP2_CONNECTSUCCESS", true);
         } catch (Throwable t) {
             error("onIap2ConnectSuccess", t);
@@ -508,14 +653,12 @@ final class Bridge {
             log("re-attach #" + attempt + " skipped (cpClient=" + sCpClient + " usb=" + sUsb + ")");
             return;
         }
-        sCpConnected = false;
+        resetReceive();
         Dipo.rgLinkDown("re-attach #" + attempt);
-        synchronized (sPendingIn) {
-            sPendingIn.clear();
-        }
         // the dead link's sender is abandoned (a native call blocked in it is never waited for); the new link gets a fresh thread and queue
         sCpTx.reset("re-attach #" + attempt, true);
         final String addr = sCpSerial != null ? sCpSerial : sAddr;
+        final int generation = attachGeneration.advance();
         handler().post(new Runnable() {
             @Override
             public void run() {
@@ -527,6 +670,7 @@ final class Bridge {
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
                     i.putExtra("component", COMPONENT_CARPLAY_CLIENT);
                     i.putExtra("serial", addr);
+                    if (!currentAttach(generation)) return;
                     c.sendBroadcast(i);
                     log("iAP2 handover to CarPlay channel requested again (re-attach #" + attempt + ")");
                 } catch (Throwable t) {
@@ -569,8 +713,9 @@ final class Bridge {
         }
     }
 
-    static void onSppDown(String addr) {
+    static synchronized void onSppDown(String addr) {
         if (addr == null || !addr.equals(sAddr)) return;
+        btGeneration.incrementAndGet();
         if (sCpWireless) {
             sSession = false;
             startCpClient("bluetooth dropped during wireless CarPlay");
@@ -584,15 +729,18 @@ final class Bridge {
     }
 
     static void sendDetach() {
+        final int generation = btGeneration.get();
         handler().post(new Runnable() {
             @Override
             public void run() {
                 try {
+                    if (btGeneration.get() != generation || sCpClient || sCpWireless) return;
                     Context c = context;
                     if (c == null) return;
                     Intent i = new Intent(ACTION_DETACH);
                     i.setPackage(IAP2_PKG);
                     i.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                    if (btGeneration.get() != generation || sCpClient || sCpWireless) return;
                     c.sendBroadcast(i);
                     log("BT_DETACHED sent");
                 } catch (Throwable t) {
@@ -639,7 +787,7 @@ final class Bridge {
             if (event != EVENT_BTCM_CONNECTED) return;
             try {
                 if (isApple(d)) {
-                    log("iPhone BT connected: " + d.getAddress());
+                    log("iPhone BT connected");
                     scheduleSppConnect(d.getAddress());
                 }
             } catch (Throwable t) {
@@ -653,7 +801,7 @@ final class Bridge {
             try {
                 if (!isApple(d)) return;
                 String addr = d.getAddress();
-                log("SPP status " + status + " for " + addr);
+                log("SPP status " + status);
                 if (status == SPP_CONNECTED) onSppUp(addr);
                 else if (status == SPP_DISCONNECTED) onSppDown(addr);
             } catch (Throwable t) {
@@ -674,9 +822,20 @@ final class Bridge {
             log("iAP2 connected comp=" + component);
             // what DiPO keeps as the current device (setCurrentIapDeviceName): a Bluetooth address is the notice's key
             if ((component == COMPONENT_USB || component == COMPONENT_BT_CARPLAY) && serial != null && serial.contains(":")) sLastBtId = serial;
-            if (component == COMPONENT_USB) sUsb = true;
+            if (component == COMPONENT_USB) {
+                synchronized (sPendingIn) {
+                    sUsb = true;
+                    resetReceive();
+                }
+                invalidateBtAttach();
+            }
             else if (component == COMPONENT_CARPLAY_CLIENT) {
-                onCpClientConnected();
+                final long generation;
+                synchronized (sPendingIn) { generation = rxGeneration; }
+                if (!onCpClientConnected(generation)) {
+                    log("Ignoring CarPlay-channel connected callback outside active wireless handover");
+                    return;
+                }
                 sReattach.connected();
             }
         }
@@ -688,7 +847,7 @@ final class Bridge {
                 sUsb = false;
                 onUsbGone();
             } else if (component == COMPONENT_BT_CARPLAY) {
-                sSession = false;
+                invalidateBtAttach();
             } else if (component == COMPONENT_CARPLAY_CLIENT) {
                 sCpConnected = false;
                 if (sCpClient && !sUsb) Dipo.rgLinkDown("iAP2 disconnected comp=5");
