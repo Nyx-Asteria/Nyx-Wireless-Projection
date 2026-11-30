@@ -6,7 +6,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, nwp-foundation, nwp-preparation, '1.*', '2.*']
   pull_request:
 
 permissions:
