@@ -23,3 +23,19 @@ jobs:
 
   mod:
     uses: Open-HMG/HMG-API/.github/workflows/mod.yml@03e6f251f9abb61b140ee46b4a29876ebd1de541
+
+  native-identity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang lld llvm qemu-system-arm binutils
+      - name: Native package ABI and ARM serializer equivalence
+        run: |
+          sh nyx-wireless-projection/tools/native-identity/test.sh
+          python3 nyx-wireless-projection/native/identity/test_equivalence.py

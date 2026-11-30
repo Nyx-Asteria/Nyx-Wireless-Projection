@@ -22,7 +22,6 @@ test "$(signing uuid "$KEY.pub")" = "$UUID" || { echo "wrong author key" >&2; ex
 # Refuse dirty trees: artifact provenance must identify exact committed source.
 test -z "$(git status --porcelain)" || { echo "dirty source tree" >&2; exit 1; }
 rm -rf out/build out/work out/packages out/dist out/assets
-sh "$MOD/native/identity/build.sh"
 sh "$SDK/bin/build-mod.sh" "$MOD" "out/build/$MOD" "out/work/$MOD"
 Z=$(HMGAPI_MOD_BUILD="$PWD/out/build/$MOD" sh "$SDK/bin/mkmodpkg.sh" "$MOD" "$KEY" | tail -1)
 ID=nyx-wireless-projection
@@ -33,7 +32,8 @@ unzip -q "$Z" -d "$W"
 signing verify "$W" "$UUID"
 packaged_native=$(find "$W" -type f -name libcarplayidentity.so)
 test -n "$packaged_native"
-cmp "$MOD/files/libcarplayidentity.so" "$packaged_native"
+sh "$MOD/native/identity/build.sh" "$W/expected-identity.so"
+cmp "$W/expected-identity.so" "$packaged_native"
 sh "$SDK/bin/mknemesismod.sh" "$Z" out/dist
 mkdir -p out/assets
 cp "$Z" "out/dist/$ID-$VERSION-nemesis.zip" "out/dist/$ID-$VERSION-nemesis-package.zip" out/assets/
@@ -41,6 +41,6 @@ cp "$Z" "out/dist/$ID-$VERSION-nemesis.zip" "out/dist/$ID-$VERSION-nemesis-packa
 {
   printf 'source_commit=%s\nauthor_uuid=%s\n' "$(git rev-parse HEAD)" "$UUID"
   printf 'sdk_pin='; cat hmgapi-sdk.json; printf '\n'
-  sha256sum "$MOD/files/libcarplayidentity.so"
+  printf 'native_identity_sha256=%s\n' "$(sha256sum "$packaged_native" | cut -d' ' -f1)"
 } > out/assets/BUILD-PROVENANCE.txt
 printf '%s\n' "Built locally; no release published."
