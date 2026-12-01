@@ -19,7 +19,7 @@ PY
 PIN=$(python3 -c 'import json; print(json.load(open("hmgapi-sdk.json"))["ref"])')
 test "$(cat "$SDK/BUILD")" = "$PIN" || { echo "SDK build does not match clean pinned commit" >&2; exit 1; }
 test "$(cat "$SDK/VERSION")" = "1.1.0" || { echo "unexpected SDK version" >&2; exit 1; }
-UUID=d515981b-afc8-8230-ae0f-62d32de366bc
+UUID=e3d2f300-2896-8a8b-ad51-107fa116267d
 test -s "$KEY" && test -s "$KEY.pub"
 signing() { java -cp "$SDK/lib/hmgapi-engine.jar" hmgapi.engine.Signing "$@"; }
 test "$(signing uuid "$KEY.pub")" = "$UUID" || { echo "wrong author key" >&2; exit 1; }
