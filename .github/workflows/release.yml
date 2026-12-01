@@ -13,7 +13,7 @@ jobs:
   ci:
     uses: Open-HMG/HMG-API/.github/workflows/mod.yml@03e6f251f9abb61b140ee46b4a29876ebd1de541
   signed-candidate:
-    if: inputs.sign && github.ref == 'refs/heads/1.0'
+    if: inputs.sign && github.ref == 'refs/heads/1.0.0-spp-log'
     needs: ci
     runs-on: ubuntu-24.04
     environment: release
