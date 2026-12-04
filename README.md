@@ -1,8 +1,8 @@
-# Nyx Wireless Projection
+<p align="center"><img src="artwork/tile.png" alt="Nyx Wireless Projection" width="600"></p>
 
 Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, built on Open-HMG's wireless-only foundation.
 
-**1.0.0 development source — not a published stable release.** The initial validation target is Kia K5 DL322 USA 260507. Upstream compatibility selectors and patch resources are retained pending audit; upstream car reports are not NWP vehicle verification.
+**1.0.0 — permanently signed vehicle-testing candidate.** The initial validation target is Kia K5 DL322 USA 260507. Upstream compatibility selectors and patch resources are retained pending audit; upstream car reports are not NWP vehicle verification.
 
 ## Scope
 
@@ -11,6 +11,10 @@ Wireless CarPlay and Android Auto for compatible Hyundai/Kia Gen5W head units, b
 - Device Connections and missing-activity popup corrections, USB storage/hub guard, Now Playing recovery.
 - Independent navigation guidance (Standalone TBT); no integrated TBT implementation.
 - Automatic CarPlay opening (default on), independent firewall workarounds (default off), and Diagnostic Logging (default off) with bounded connection/startup journals and verified USB export. DiPO and iAP2 startup recordings are integrated; vehicle validation remains outstanding.
+
+## SPARK support
+
+Add [this repository](https://github.com/Nyx-Asteria/Nyx-Wireless-Projection) in [SPARK](https://github.com/Nyx-Asteria/HMG-API-Utilities)'s Repositories page, or download the root [Spark-Manifest.json](Spark-Manifest.json) and import it using Import file. The manifest supplies package identity, artwork and release mappings. Manual installation remains supported.
 
 ## Installation and migration
 

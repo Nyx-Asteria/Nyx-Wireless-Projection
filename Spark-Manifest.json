@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/Nyx-Asteria/Nyx-Wireless-Projection",
+  "packages": [
+    {
+      "id": "nyx-wireless-projection",
+      "internalId": "nyx-wireless-projection",
+      "name": "Nyx Wireless Projection",
+      "author": "VysseCodes",
+      "forkBy": "Nyx-Asteria",
+      "upstreamRepository": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
+      "description": "Wireless Apple CarPlay and Android Auto, with improved connection handling, automatic projection launching and a shared API for Nyx CarPlay Ultra.",
+      "icon": "artwork/icon.png",
+      "tile": "artwork/tile.png",
+      "previews": []
+    }
+  ],
+  "distribution": [
+    {
+      "assetPattern": "nyx-wireless-projection-1.0.0.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-1.0.0-hmgapi-usb.zip",
+      "format": "wrapper",
+      "packages": [
+        "nyx-wireless-projection"
+      ],
+      "members": [
+        {
+          "package": "nyx-wireless-projection",
+          "path": "HMGAPI/updates/nyx-wireless-projection-1.0.0.zip"
+        }
+      ]
+    }
+  ]
+}

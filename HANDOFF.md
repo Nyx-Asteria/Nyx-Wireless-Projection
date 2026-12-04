@@ -96,3 +96,6 @@ Verified NCPU 1.0 cff74fd64512def0ddd2fb0cc6f8240e443f7386 actual ThemeContribut
 
 ## Permanent signer migration
 Author UUID e3d2f300-2896-8a8b-ad51-107fa116267d replaces d515981b-afc8-8230-ae0f-62d32de366bc. Branch 1.0 remains independent; no runtime or manifest changes. Signed candidate verification pending; no public release.
+
+## SPARK publication checkpoint
+Approved icon C (phone with six app squares and right half Wi-Fi), programmatically drawn 256px icon and 600×200 tile, shared README header, root manifest and no fabricated previews. One-time Release workflow promotes original verified signed artifact 15437505450 from run 46542289106; no rebuild or resign; adds byte-preserving HMG-API USB wrapper. Testing prerelease, physical validation pending. SPP Log excluded. Select 1.0; main remains upstream foundation by design, owner must select 1.0 as default branch for SPARK discovery. Routine push builds disabled on 1.0 and main. Future releases need normal signing workflow.
