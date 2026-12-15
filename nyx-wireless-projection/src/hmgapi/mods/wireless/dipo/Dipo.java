@@ -87,8 +87,19 @@ public final class Dipo {
     static final ThreadLocal<String> SESSION = new ThreadLocal<String>();
     static final ThreadLocal<Boolean> NO_ADDRESS = new ThreadLocal<Boolean>();
 
+    private static final SessionLogPolicy corePolicy=new SessionLogPolicy(java.util.EnumSet.noneOf(SessionLogPolicy.Category.class));
     static void log(String m) {
-        mod.log(m);
+        if(m.startsWith("[Status] ") || m.startsWith("[Warning] ") || m.startsWith("[Error] ")){
+            SessionLogPolicy.Level level=m.startsWith("[Error]")?SessionLogPolicy.Level.ERROR:
+                m.startsWith("[Warning]")?SessionLogPolicy.Level.WARN:SessionLogPolicy.Level.INFO;
+            String safe=corePolicy.accept(level,SessionLogPolicy.Category.CORE,m,android.os.SystemClock.elapsedRealtime());
+            if(safe==null)return;
+            mod.log(safe);
+            DiagnosticJournal current=journal;
+            if(current!=null)try{current.event(level,SessionLogPolicy.Category.CORE,"[core] "+safe);}catch(Throwable ignored){}
+        }else{
+            diag(SessionLogPolicy.Category.CORE,m);
+        }
     }
 
     static void error(String m, Throwable t) {
@@ -163,11 +174,11 @@ public final class Dipo {
             @Override
             public void onServiceDisconnected(ComponentName name) {
                 iap2 = null;
-                log("DiPO: iAP2 server gone");
+                log("[Warning] iAP2 service disconnected");
                 diag(SessionLogPolicy.Category.IAP2,"iAP2 service disconnected");
             }
         }, Context.BIND_AUTO_CREATE);
-        log("DiPO: iAP2 server " + (bound ? "binding" : "can't be bound"));
+        log(bound ? "[Status] iAP2 service binding" : "[Error] iAP2 service binding failed");
     }
 
     /**
@@ -536,7 +547,7 @@ public final class Dipo {
                 if (id == null || p.getResult() != null) return;
                 p.setResult(id);
                 if (id.isEmpty()) NO_ADDRESS.set(Boolean.TRUE);
-                log("bridge: no iAP2 Bluetooth address on session details, using the session's (" + (id.isEmpty() ? "none, keeping the stored one" : id) + ")");
+                log("bridge: no iAP2 Bluetooth address on session details; fallback selected");
             }
         });
         mod.hook(cl, "dipo.bt.set_carplay_bt_address", new MethodHook() {
@@ -561,7 +572,7 @@ public final class Dipo {
                 if (id == null) return;
                 try {
                     SharedPreferences sp = c.getSharedPreferences("pref_dipo", 0);
-                    if (!sp.edit().putBoolean(id, true).commit()) log("bridge: first-connect notice not saved for " + id);
+                    if (!sp.edit().putBoolean(id, true).commit()) log("[Warning] First-connect notice not saved");
                 } catch (Throwable t) {
                     error("bridge: first-connect notice", t);
                 }
