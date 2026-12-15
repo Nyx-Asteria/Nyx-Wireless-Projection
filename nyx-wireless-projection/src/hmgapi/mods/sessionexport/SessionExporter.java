@@ -95,7 +95,7 @@ public final class SessionExporter {
                 try {
                     if (!mounted(root, new File("/proc/self/mountinfo"))) continue;
                     MountGuard guard = new MountGuard(root, new File("/proc/self/mountinfo"));
-                    File dest = child(root, "NWP-LOGS");
+                    File dest = child(root, "NWP_Logs");
                     File[] spools = {new File(files, "nwp-session-bundles"),
                             new File(files, "nwp-startup-bundles"), processEvidence.spool,
                             new File("/data/data/com.tcc.iap2server/files/nwp-iap2-startup-bundles")};
