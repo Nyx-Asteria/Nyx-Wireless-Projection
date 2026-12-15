@@ -1,3 +1,7 @@
+## 2026-12-15 — 1.0.1 recovery scope
+
+Target DL322 USA 260903, HMG-API >=1.1.0; correct manifest and audit unnecessary global fingerprint gates while retaining native patch-site verification. Preserve working wireless behavior and API v2/StartSession. Standardize short and detailed diagnostics, preserve separate existing folders and describe each in SPARK manifest. Auto-open emits [Status] in short and detailed logs. Drop SPP experiment from active roadmap. Defer remaining acceptance/reliability to 1.0.2 and event-driven StartSession to 1.1.0. No publication.
+
 # Nyx Wireless Projection — 1.0 preparation
 
 Updated 2026-11-30. Owner authorized adopting open PR #124 now, with #125 adapted for NWP. Foundation uses exact PR #124 head 67bbfdc05599450fa503f3d8d42f43542333d011 as parent, without importing historical fork runtime commits. Historical main 4885b9fd7c05c2755aad6b32d8fdc15b5bddb0c6 remains preserved at archive/pre-nwp-main; old 3.0.0 remains df77a38c648bf41976d22f12326003c9b904c67d. This is a non-release foundation; no package publication authorized yet.
