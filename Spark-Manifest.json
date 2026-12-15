@@ -20,28 +20,28 @@
           "files": [
             {
               "id": "short",
-              "directory": "NWP-LOGS/sessions/{session}",
+              "directory": "NWP_Logs/sessions/{session}",
               "pattern": "summary.txt",
               "type": "short",
               "name": "Session summary"
             },
             {
               "id": "long",
-              "directory": "NWP-LOGS/sessions/{session}",
+              "directory": "NWP_Logs/sessions/{session}",
               "pattern": "session.log",
               "type": "detailed",
               "name": "Detailed session"
             },
             {
               "id": "errors",
-              "directory": "NWP-LOGS/sessions/{session}",
+              "directory": "NWP_Logs/sessions/{session}",
               "pattern": "errors.log",
               "type": "diagnostic",
               "name": "Errors and warnings"
             },
             {
               "id": "diagnostics",
-              "directory": "NWP-LOGS/sessions/{session}/diagnostics",
+              "directory": "NWP_Logs/sessions/{session}/diagnostics",
               "pattern": "*.log",
               "type": "diagnostic",
               "name": "Category diagnostics"
@@ -79,21 +79,21 @@
           "files": [
             {
               "id": "short",
-              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "directory": "NWP_Logs/startup-dipo/{session}",
               "pattern": "summary.txt",
               "type": "short",
               "name": "Session summary"
             },
             {
               "id": "long",
-              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "directory": "NWP_Logs/startup-dipo/{session}",
               "pattern": "session.log",
               "type": "detailed",
               "name": "Detailed session"
             },
             {
               "id": "errors",
-              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "directory": "NWP_Logs/startup-dipo/{session}",
               "pattern": "errors.log",
               "type": "diagnostic",
               "name": "Errors and warnings"
@@ -130,21 +130,21 @@
           "files": [
             {
               "id": "short",
-              "directory": "NWP-LOGS/startup-processes/{session}",
+              "directory": "NWP_Logs/startup-processes/{session}",
               "pattern": "summary.txt",
               "type": "short",
               "name": "Session summary"
             },
             {
               "id": "long",
-              "directory": "NWP-LOGS/startup-processes/{session}",
+              "directory": "NWP_Logs/startup-processes/{session}",
               "pattern": "session.log",
               "type": "detailed",
               "name": "Detailed session"
             },
             {
               "id": "errors",
-              "directory": "NWP-LOGS/startup-processes/{session}",
+              "directory": "NWP_Logs/startup-processes/{session}",
               "pattern": "errors.log",
               "type": "diagnostic",
               "name": "Errors and warnings"
@@ -181,21 +181,21 @@
           "files": [
             {
               "id": "short",
-              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "directory": "NWP_Logs/startup-iap2/{session}",
               "pattern": "summary.txt",
               "type": "short",
               "name": "Session summary"
             },
             {
               "id": "long",
-              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "directory": "NWP_Logs/startup-iap2/{session}",
               "pattern": "session.log",
               "type": "detailed",
               "name": "Detailed session"
             },
             {
               "id": "errors",
-              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "directory": "NWP_Logs/startup-iap2/{session}",
               "pattern": "errors.log",
               "type": "diagnostic",
               "name": "Errors and warnings"
