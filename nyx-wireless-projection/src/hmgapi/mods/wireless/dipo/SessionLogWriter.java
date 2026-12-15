@@ -263,7 +263,11 @@ final class SessionLogWriter {
                 "\nqueue_dropped="+activeDrops.get()+"\nsize_dropped="+suppressed+"\n").getBytes("UTF-8"));
             out.write(("first_event_ms="+firstEventAt+"\nlast_event_ms="+lastEventAt+"\nwarning_count="+warningCount+"\nerror_count="+errorCount+"\n").getBytes("UTF-8"));
             for(Map.Entry<SessionLogPolicy.Category,Long> item:eventCounts.entrySet())out.write(("events_"+item.getKey().name().toLowerCase(Locale.US)+"="+item.getValue()+"\n").getBytes("UTF-8"));
-            for(Map.Entry<String,String> item:milestones.entrySet())out.write((item.getKey()+"="+item.getValue()+"\n").getBytes("UTF-8"));
+            for(Map.Entry<String,String> item:milestones.entrySet()){
+                String value=item.getValue();
+                String prefix=value.contains(" ERROR ")?"[Error]":value.contains(" WARN ")?"[Warning]":"[Status]";
+                out.write((item.getKey()+"="+value+"\n"+prefix+" "+item.getKey()+" "+value+"\n").getBytes("UTF-8"));
+            }
             out.getFD().sync();
         } finally { out.close(); }
         if(!folder.renameTo(new File(root,currentId))) throw new IOException("session finalization rename failed");
