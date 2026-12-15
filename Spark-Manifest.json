@@ -229,6 +229,62 @@
       ],
       "excludedReleases": [
         "*-rc*"
+      ],
+      "longDescription": "Wireless-only projection using HMG-API Projection AP, shared CarPlay identity and bounded connection/startup diagnostics. Navigation guidance is handled separately by Standalone TBT. The 1.0 series is a signed vehicle-testing candidate; broader upstream selectors do not establish tested NWP compatibility.",
+      "categories": [
+        "nyx-asteria",
+        "hmg-api",
+        "phone-projection"
+      ],
+      "tags": [
+        "Wireless",
+        "CarPlay",
+        "Android Auto",
+        "Wi-Fi"
+      ],
+      "lifecycle": {
+        "status": "experimental"
+      },
+      "compatibleFrameworks": [
+        {
+          "id": "hmgapi"
+        }
+      ],
+      "requiredEquipment": [
+        "Compatible head-unit Wi-Fi hardware",
+        "Matching projection hook map"
+      ],
+      "documentation": [
+        {
+          "label": "Official documentation",
+          "url": "https://github.com/Nyx-Asteria/Nyx-Wireless-Projection#readme"
+        },
+        {
+          "label": "Release downloads",
+          "url": "https://github.com/Nyx-Asteria/Nyx-Wireless-Projection/releases"
+        },
+        {
+          "label": "Migration instructions",
+          "url": "https://github.com/Nyx-Asteria/Nyx-Wireless-Projection/blob/1.0/docs/MIGRATION.md"
+        }
+      ],
+      "support": [
+        {
+          "label": "Report an issue",
+          "url": "https://github.com/Nyx-Asteria/Nyx-Wireless-Projection/issues"
+        }
+      ],
+      "installationWarnings": [
+        "Do not co-install legacy Wireless CarPlay + Android Auto (WCP). Follow the migration documentation.",
+        "K5 260903 and Android Auto remain unverified in the documented reconstruction. Sanitize diagnostic logs before sharing."
+      ],
+      "license": "AGPL-3.0",
+      "conflicts": [
+        {
+          "id": "wireless-carplay-aa",
+          "repository": "https://github.com/Open-HMG/hmgapi-wireless-cp-aa",
+          "reason": "Publisher migration instructions prohibit co-installation."
+        }
       ]
     }
   ],
@@ -304,5 +360,6 @@
       ]
     }
   ],
-  "manifestVersion": 2
+  "manifestVersion": 2,
+  "maintainer": "Nyx-Asteria"
 }
