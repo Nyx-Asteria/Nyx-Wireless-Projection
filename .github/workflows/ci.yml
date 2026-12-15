@@ -5,6 +5,10 @@
 name: CI
 
 on:
+  push:
+    branches: ["1.0"]
+    paths:
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:
