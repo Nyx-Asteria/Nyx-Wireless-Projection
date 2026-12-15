@@ -1,7 +1,7 @@
 {
   "id": "nyx-wireless-projection",
   "name": "Nyx Wireless Projection",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "hmgapi": ">=1.1.0",
   "authors": [
     "VysseCodes",
@@ -376,6 +376,16 @@
       ],
       "region": "CAN",
       "firmware": "260206",
+      "features": [
+        "hmgapi.wifi"
+      ]
+    },
+    {
+      "model": [
+        "DL322"
+      ],
+      "region": "USA",
+      "firmware": "260903",
       "features": [
         "hmgapi.wifi"
       ]
