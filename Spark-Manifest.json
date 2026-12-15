@@ -234,43 +234,73 @@
   ],
   "distribution": [
     {
-      "assetPattern": "nyx-wireless-projection-1.0.0.zip",
+      "assetPattern": "nyx-wireless-projection-*0.zip",
       "format": "standalone",
       "packages": [
         "nyx-wireless-projection"
       ]
     },
     {
-      "assetPattern": "nyx-wireless-projection-1.0.0-hmgapi-usb.zip",
-      "format": "wrapper",
-      "packages": [
-        "nyx-wireless-projection"
-      ],
-      "members": [
-        {
-          "package": "nyx-wireless-projection",
-          "path": "HMGAPI/updates/nyx-wireless-projection-1.0.0.zip"
-        }
-      ]
-    },
-    {
-      "assetPattern": "nyx-wireless-projection-1.0.1.zip",
+      "assetPattern": "nyx-wireless-projection-*1.zip",
       "format": "standalone",
       "packages": [
         "nyx-wireless-projection"
       ]
     },
     {
-      "assetPattern": "nyx-wireless-projection-1.0.1-hmgapi-usb.zip",
-      "format": "wrapper",
+      "assetPattern": "nyx-wireless-projection-*2.zip",
+      "format": "standalone",
       "packages": [
         "nyx-wireless-projection"
-      ],
-      "members": [
-        {
-          "package": "nyx-wireless-projection",
-          "path": "HMGAPI/updates/nyx-wireless-projection-1.0.1.zip"
-        }
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*3.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*4.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*5.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*6.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*7.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*8.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-*9.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
       ]
     }
   ],
