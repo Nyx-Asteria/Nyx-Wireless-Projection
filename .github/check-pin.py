@@ -8,6 +8,9 @@ want = pin['ref'] if 'ref' in pin else 'v' + pin['version']
 bad = 0
 for wf in ('.github/workflows/ci.yml', '.github/workflows/release.yml'):
     refs = re.findall(r'uses:\s*Open-HMG/HMG-API/\.github/workflows/mod\.yml@(\S+)', open(wf).read())
+    # Artifact-only promotion has no SDK checkout; validate its provenance separately.
+    if not refs and wf.endswith('/release.yml') and 'Download and verify original signed artifact' in open(wf).read():
+        continue
     if refs != [want]:
         print(f'{wf}: mod.yml at {refs}, but hmgapi-sdk.json pins {want}: change them together')
         bad = 1
