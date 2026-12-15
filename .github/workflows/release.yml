@@ -1,14 +1,16 @@
 name: Release
 on:
   workflow_dispatch:
+  push:
+    branches: ['1.0']
+    paths: ['.github/workflows/release.yml']
 permissions:
   contents: write
-  actions: read
 concurrency:
   group: nwp-release
   cancel-in-progress: false
 jobs:
-  promote:
+  release:
     if: github.ref == 'refs/heads/1.0'
     runs-on: ubuntu-24.04
     env:
@@ -17,49 +19,67 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify source and release eligibility
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Open-HMG/HMG-API
+          ref: 03e6f251f9abb61b140ee46b4a29876ebd1de541
+          path: .hmgapi
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate release and build SDK
         run: |
           set -eu
-          test -f artwork/icon.png
-          test -f artwork/tile.png
-          test -f Spark-Manifest.json
-          git fetch --depth=1 origin 149bac96248f88a6a55429aeb6bdb274ac998c6d
-          git diff --exit-code FETCH_HEAD HEAD -- nyx-wireless-projection hmgapi-sdk.json .github/nwp-build.sh .github/release.sh
-          if gh release view v1.0.0 >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
-          test -z "$(git ls-remote --tags origin refs/tags/v1.0.0)"
-      - name: Download and verify original signed artifact
+          version=$(python3 -c 'import json; print(json.load(open("nyx-wireless-projection/mod.json"))["version"])')
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          test -f ".github/release-notes/v$version.md"
+          test -f artwork/icon.png && test -f artwork/tile.png
+          if gh release view "v$version" >/dev/null 2>&1; then exit 1; fi
+          test -z "$(git ls-remote --tags origin "refs/tags/v$version")"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sudo apt-get update -q
+          sudo apt-get install -yq clang lld llvm binutils qemu-system-arm zip unzip mksh
+          (cd .hmgapi && ./build.sh sdk)
+          mkdir -p "$RUNNER_TEMP/sdk"
+          unzip -q .hmgapi/out/dist/hmgapi-mod-sdk-*.zip -d "$RUNNER_TEMP/sdk"
+          echo "HMGAPI_SDK=$RUNNER_TEMP/sdk" >> "$GITHUB_ENV"
+      - name: Build and verify with existing permanent signer
+        env:
+          MOD_KEY: ${{ secrets.MOD_KEY }}
+          MOD_KEY_PUB: ${{ secrets.MOD_KEY_PUB }}
         run: |
           set -eu
-          gh api repos/"$GITHUB_REPOSITORY"/actions/artifacts/15437505450/zip > "$RUNNER_TEMP/nwp-signed.zip"
-          echo "9156b4d6bd43b154e0470cccfe74393eca083751be0af011da08664624e7dc0d  $RUNNER_TEMP/nwp-signed.zip" | sha256sum -c -
-          mkdir dist
-          unzip -q "$RUNNER_TEMP/nwp-signed.zip" -d dist
-          cd dist
-          sha256sum -c SHA256SUMS
-          echo "bad7f6d3bd6cd12b4cbdc78a38473c9f0a235863916ddebd65bc2da9553ad27c  nyx-wireless-projection-1.0.0.zip" | sha256sum -c -
-          grep -Fx 'source_commit=149bac96248f88a6a55429aeb6bdb274ac998c6d' BUILD-PROVENANCE.txt
-          grep -Fx 'author_uuid=e3d2f300-2896-8a8b-ad51-107fa116267d' BUILD-PROVENANCE.txt
-      - name: Validate archives and create HMG-API USB wrapper
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          test -n "$MOD_KEY" && test -n "$MOD_KEY_PUB"
+          printf '%s' "$MOD_KEY" | base64 -d > "$work/author"
+          printf '%s' "$MOD_KEY_PUB" | base64 -d > "$work/author.pub"
+          unset MOD_KEY MOD_KEY_PUB
+          # SDK checkout is intentionally outside the source tree during signing.
+          mv .hmgapi "$RUNNER_TEMP/hmgapi-source"
+          sh .github/nwp-build.sh nyx-wireless-projection "$VERSION" "$work/author"
+      - name: Verify distribution and publish
         run: |
+          set -eu
           python3 - <<'PY'
-          import json, zipfile
+          import fnmatch, json, os, zipfile
           from pathlib import Path
-          d=Path("dist")
-          n="nyx-wireless-projection-1.0.0.zip"
+          d=Path("out/assets")
+          v=os.environ["VERSION"]
+          n=f"nyx-wireless-projection-{v}.zip"
           with zipfile.ZipFile(d/n) as z:
               assert z.testzip() is None
-              m=json.loads(z.read("mod.json"))
-              assert (m["id"],m["version"])==("nyx-wireless-projection","1.0.0")
-          expected={n,"nyx-wireless-projection-1.0.0-nemesis.zip","nyx-wireless-projection-1.0.0-nemesis-package.zip"}
-          assert {p.name for p in d.glob("*.zip")}==expected
+              assert json.loads(z.read("mod.json"))==json.loads(Path("nyx-wireless-projection/mod.json").read_text())
           for p in d.glob("*.zip"):
               with zipfile.ZipFile(p) as z: assert z.testzip() is None
-          with zipfile.ZipFile(d/"nyx-wireless-projection-1.0.0-hmgapi-usb.zip","w",zipfile.ZIP_STORED) as z:
+          m=json.loads(Path("Spark-Manifest.json").read_text())
+          rules=[r for r in m["distribution"] if fnmatch.fnmatchcase(n,r["assetPattern"])]
+          assert len(rules)==1 and rules[0]["format"]=="standalone"
+          with zipfile.ZipFile(d/f"nyx-wireless-projection-{v}-hmgapi-usb.zip","w",zipfile.ZIP_STORED) as z:
               z.write(d/n,"HMGAPI/updates/"+n)
-          with zipfile.ZipFile(d/"nyx-wireless-projection-1.0.0-hmgapi-usb.zip") as z:
-              assert z.testzip() is None and z.read("HMGAPI/updates/"+n)==(d/n).read_bytes()
           PY
-          (cd dist && sha256sum ./*.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
-      - name: Publish verified 1.0.0 testing candidate
-        run: |
-          gh release create v1.0.0 dist/*.zip dist/SHA256SUMS dist/BUILD-PROVENANCE.txt --target "$GITHUB_SHA" --title "Nyx Wireless Projection 1.0.0" --notes-file .github/release-notes/v1.0.0.md --prerelease --latest=false
+          (cd out/assets && sha256sum ./*.zip > SHA256SUMS && sha256sum -c SHA256SUMS)
+          gh release create "v$VERSION" out/assets/*.zip out/assets/SHA256SUMS out/assets/BUILD-PROVENANCE.txt --target "$GITHUB_SHA" --title "Nyx Wireless Projection $VERSION" --notes-file ".github/release-notes/v$VERSION.md" --latest
