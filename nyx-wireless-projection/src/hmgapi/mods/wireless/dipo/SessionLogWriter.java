@@ -212,7 +212,8 @@ final class SessionLogWriter {
     }
     private void append(Event e) throws IOException {
         summarize(e);
-        byte[] b=(e.time+" "+e.text+"\n").getBytes("UTF-8");
+        String prefix=e.text.startsWith("ERROR ")?"[Error]":e.text.startsWith("WARN ")?"[Warning]":"[Status]";
+        byte[] b=(prefix+" "+e.time+" "+e.text+"\n").getBytes("UTF-8");
         if(written+diagnosticBytes+b.length <= MAX_SESSION-ERROR_RESERVE-65536) { normal.write(b); written+=b.length; }
         else suppressed++;
         if(e.important && errorBytes+b.length<=ERROR_RESERVE) { errors.write(b); errorBytes+=b.length; }
@@ -241,6 +242,7 @@ final class SessionLogWriter {
         if(s.contains("[milestone] identity_prepared"))key="identity_prepared";
         else if(s.contains("[milestone] identity_advertised"))key="identity_advertised";
         else if(s.contains("[milestone] transport_ready"))key="transport_ready";
+        else if(s.contains("[milestone] auto_open"))key="auto_open";
         else if(e.important)key="last_"+e.category.name().toLowerCase(Locale.US)+"_warning";
         if(key!=null)milestones.put(key,e.time+" "+(s.length()>512?s.substring(0,512):s));
     }
