@@ -12,7 +12,221 @@
       "description": "Wireless Apple CarPlay and Android Auto, with improved connection handling, automatic projection launching and a shared API for Nyx CarPlay Ultra.",
       "icon": "artwork/icon.png",
       "tile": "artwork/tile.png",
-      "previews": []
+      "previews": [],
+      "logs": [
+        {
+          "id": "sessions",
+          "name": "Wireless sessions",
+          "files": [
+            {
+              "id": "short",
+              "directory": "NWP-LOGS/sessions/{session}",
+              "pattern": "summary.txt",
+              "type": "short",
+              "name": "Session summary"
+            },
+            {
+              "id": "long",
+              "directory": "NWP-LOGS/sessions/{session}",
+              "pattern": "session.log",
+              "type": "detailed",
+              "name": "Detailed session"
+            },
+            {
+              "id": "errors",
+              "directory": "NWP-LOGS/sessions/{session}",
+              "pattern": "errors.log",
+              "type": "diagnostic",
+              "name": "Errors and warnings"
+            },
+            {
+              "id": "diagnostics",
+              "directory": "NWP-LOGS/sessions/{session}/diagnostics",
+              "pattern": "*.log",
+              "type": "diagnostic",
+              "name": "Category diagnostics"
+            }
+          ],
+          "severityMappings": {
+            "status": [
+              "[Status]"
+            ],
+            "warning": [
+              "[Warning]",
+              "WARN "
+            ],
+            "error": [
+              "[Error]",
+              "ERROR "
+            ]
+          },
+          "exportGroups": [
+            {
+              "id": "session",
+              "name": "Session logs",
+              "files": [
+                "short",
+                "long",
+                "errors",
+                "diagnostics"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "startup-dipo",
+          "name": "DiPO startup",
+          "files": [
+            {
+              "id": "short",
+              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "pattern": "summary.txt",
+              "type": "short",
+              "name": "Session summary"
+            },
+            {
+              "id": "long",
+              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "pattern": "session.log",
+              "type": "detailed",
+              "name": "Detailed session"
+            },
+            {
+              "id": "errors",
+              "directory": "NWP-LOGS/startup-dipo/{session}",
+              "pattern": "errors.log",
+              "type": "diagnostic",
+              "name": "Errors and warnings"
+            }
+          ],
+          "severityMappings": {
+            "status": [
+              "[Status]"
+            ],
+            "warning": [
+              "[Warning]",
+              "WARN "
+            ],
+            "error": [
+              "[Error]",
+              "ERROR "
+            ]
+          },
+          "exportGroups": [
+            {
+              "id": "session",
+              "name": "Session logs",
+              "files": [
+                "short",
+                "long",
+                "errors"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "startup-processes",
+          "name": "Projection process startup",
+          "files": [
+            {
+              "id": "short",
+              "directory": "NWP-LOGS/startup-processes/{session}",
+              "pattern": "summary.txt",
+              "type": "short",
+              "name": "Session summary"
+            },
+            {
+              "id": "long",
+              "directory": "NWP-LOGS/startup-processes/{session}",
+              "pattern": "session.log",
+              "type": "detailed",
+              "name": "Detailed session"
+            },
+            {
+              "id": "errors",
+              "directory": "NWP-LOGS/startup-processes/{session}",
+              "pattern": "errors.log",
+              "type": "diagnostic",
+              "name": "Errors and warnings"
+            }
+          ],
+          "severityMappings": {
+            "status": [
+              "[Status]"
+            ],
+            "warning": [
+              "[Warning]",
+              "WARN "
+            ],
+            "error": [
+              "[Error]",
+              "ERROR "
+            ]
+          },
+          "exportGroups": [
+            {
+              "id": "session",
+              "name": "Session logs",
+              "files": [
+                "short",
+                "long",
+                "errors"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "startup-iap2",
+          "name": "iAP2 startup",
+          "files": [
+            {
+              "id": "short",
+              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "pattern": "summary.txt",
+              "type": "short",
+              "name": "Session summary"
+            },
+            {
+              "id": "long",
+              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "pattern": "session.log",
+              "type": "detailed",
+              "name": "Detailed session"
+            },
+            {
+              "id": "errors",
+              "directory": "NWP-LOGS/startup-iap2/{session}",
+              "pattern": "errors.log",
+              "type": "diagnostic",
+              "name": "Errors and warnings"
+            }
+          ],
+          "severityMappings": {
+            "status": [
+              "[Status]"
+            ],
+            "warning": [
+              "[Warning]",
+              "WARN "
+            ],
+            "error": [
+              "[Error]",
+              "ERROR "
+            ]
+          },
+          "exportGroups": [
+            {
+              "id": "session",
+              "name": "Session logs",
+              "files": [
+                "short",
+                "long",
+                "errors"
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "distribution": [
@@ -36,5 +250,6 @@
         }
       ]
     }
-  ]
+  ],
+  "manifestVersion": 2
 }
