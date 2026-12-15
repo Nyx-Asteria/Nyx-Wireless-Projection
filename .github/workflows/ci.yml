@@ -3,6 +3,7 @@
 # Until HMG-API 1.0.3 carries the SDK, both are a HMG-API commit SHA; from 1.0.3, the
 # release (@v1.0.3 here, {"version", "sha256"} there). Change them together.
 name: CI
+# Regression checkpoint: artifact-only promotion pin check corrected.
 
 on:
   push:
