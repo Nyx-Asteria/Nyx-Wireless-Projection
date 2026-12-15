@@ -249,6 +249,26 @@
           "path": "HMGAPI/updates/nyx-wireless-projection-1.0.0.zip"
         }
       ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-1.0.1.zip",
+      "format": "standalone",
+      "packages": [
+        "nyx-wireless-projection"
+      ]
+    },
+    {
+      "assetPattern": "nyx-wireless-projection-1.0.1-hmgapi-usb.zip",
+      "format": "wrapper",
+      "packages": [
+        "nyx-wireless-projection"
+      ],
+      "members": [
+        {
+          "package": "nyx-wireless-projection",
+          "path": "HMGAPI/updates/nyx-wireless-projection-1.0.1.zip"
+        }
+      ]
     }
   ],
   "manifestVersion": 2
