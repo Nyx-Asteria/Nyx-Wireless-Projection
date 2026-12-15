@@ -209,12 +209,13 @@ public final class Dipo {
                 intent.setClassName("com.daudio.app.dipo", "com.daudio.app.dipo.ui.DipoActivity");
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (context.getPackageManager().resolveActivity(intent, 0) == null) {
-                    log("CarPlay: automatic opening skipped (stock activity unavailable)");
+                    log("[Warning] CarPlay automatic opening skipped (stock activity unavailable)");
                     return;
                 }
                 if (!wireless()) return;
                 context.startActivity(intent);
-                log("CarPlay: automatic opening requested");
+                log("[Status] CarPlay automatic opening requested");
+                diag(SessionLogPolicy.Category.CORE,"[milestone] auto_open [Status] CarPlay automatic opening requested");
             }
             @Override public void failed(Throwable t) {
                 error("CarPlay: automatic opening failed (session left untouched)", t);
